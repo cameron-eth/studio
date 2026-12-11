@@ -27,13 +27,13 @@
     <div class="monitors">
       <section class="panel program">
         <header><h2>Program</h2><span id="program-name" class="shot-name"></span></header>
-        <div class="monitor-stage"><canvas id="program" width="1280" height="720" aria-label="Program output"></canvas></div>
+        <div class="monitor-stage"><canvas id="program" width="1280" height="720" aria-label="Program output"></canvas><span class="on-air" aria-hidden="true">REC</span></div>
         <div class="monitor-footer"><span class="program-note"><span class="program-indicator" aria-hidden="true"></span><span id="output-label">Recording output</span></span><span id="program-resolution" class="monitor-resolution">1280 × 720</span></div>
       </section>
       <section class="panel preview">
         <header><h2>Preview</h2><span id="preview-name" class="shot-name"></span></header>
         <div class="monitor-stage"><canvas id="preview" width="1280" height="720" aria-label="Preview output"></canvas></div>
-        <div class="take monitor-footer"><button id="layout">Picture in picture</button><button id="take" class="primary">Take live <span aria-hidden="true">→</span></button></div>
+        <div class="take monitor-footer"><span class="keys" aria-hidden="true"><kbd>1</kbd>–<kbd>4</kbd> cue <kbd>Space</kbd> take</span><button id="layout">Picture in picture</button><button id="take" class="primary">Take live <span aria-hidden="true">→</span></button></div>
       </section>
     </div>
     <section class="panel block">
@@ -41,8 +41,8 @@
       <div id="sources" class="sources"></div>
     </section>
     <section class="panel block">
-      <header><div class="audio-heading"><h2>Audio mixer</h2><span class="section-meta">Independent of video cuts</span></div><button id="monitor" aria-pressed="false">Monitor audio</button></header>
-      <div id="mixer" class="mixer"></div>
+      <header><div class="audio-heading"><h2>Audio mixer</h2><span id="mixer-meta" class="section-meta">Independent of video cuts</span></div><div class="mixer-actions"><button id="clear-solo" hidden>Clear solo</button><button id="monitor" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg><span>Monitor audio</span></button></div></header>
+      <div class="console"><div id="mixer" class="mixer"></div><div class="strip master-strip" id="master-strip"><div class="strip-head"><strong>Master</strong><span>To recording</span></div><div class="strip-body"><div class="meter-scale" aria-hidden="true"><span style="--at:1">0</span><span style="--at:.9">6</span><span style="--at:.8">12</span><span style="--at:.6">24</span><span style="--at:.2">48</span></div><div class="meter" id="master-meter"><i></i><b></b><em class="clip"></em></div><input id="master-fader" class="fader" type="range" min="0" max="100" value="100" aria-label="Master volume"></div><output id="master-db" class="db">0.0 dB</output><div class="strip-buttons"><span class="strip-tag">Mix bus</span></div></div></div>
     </section>
   </main>
 </div>

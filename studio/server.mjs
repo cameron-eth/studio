@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
 
 const staticTypes={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'}
-const common={'/styles.css':'styles.css','/livekit.js':'livekit.js'}
+const common={'/styles.css':'styles.css','/livekit.js':'livekit.js','/signals.js':'signals.js'}
 const deskFiles={...common,'/':'index.html','/app.js':'app.js','/record.js':'record.js','/scenes.js':'scenes.js'}
 const guestFiles={...common,'/guest':'guest.html','/guest.js':'guest.js'}
 const roles={wide:['camera','microphone'],sideline:['camera','microphone'],interview:['camera','microphone'],commentary:['camera','microphone'],draft:['screen_share','screen_share_audio']}
@@ -15,7 +15,7 @@ export function signToken({key,secret,role,room,now=Math.floor(Date.now()/1000)}
   if(role!=='producer'&&!Object.hasOwn(roles,role))throw new Error('Unknown role')
   const producer=role==='producer'
   const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url')
-  const unsigned=part({alg:'HS256',typ:'JWT'})+'.'+part({iss:key,sub:producer?'producer-'+randomBytes(5).toString('hex'):role,nbf:now-5,exp:now+900,name:producer?'Producer':labels[role],video:{room,roomJoin:true,canPublish:!producer,canSubscribe:producer||role==='commentary',canPublishData:false,...(!producer&&{canPublishSources:roles[role]})}})
+  const unsigned=part({alg:'HS256',typ:'JWT'})+'.'+part({iss:key,sub:producer?'producer-'+randomBytes(5).toString('hex'):role,nbf:now-5,exp:now+900,name:producer?'Producer':labels[role],video:{room,roomJoin:true,canPublish:!producer,canSubscribe:producer||role==='commentary',canPublishData:false,canUpdateOwnMetadata:producer,...(!producer&&{canPublishSources:roles[role]})}})
   return unsigned+'.'+createHmac('sha256',secret).update(unsigned).digest('base64url')
 }
 export function createSession(){

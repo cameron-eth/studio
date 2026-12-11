@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {createHmac} from 'node:crypto'
 import {Readable} from 'node:stream'
 import {shows,takeProgram,defaultFormat,outputFormats} from '../public/scenes.js'
-import {recordingFormat,startRecording} from '../public/record.js'
+import {recordingFormat,startRecording,faderGain,formatDb} from '../public/record.js'
+import {encodeTally,decodeTally,tallyFor,measure} from '../public/signals.js'
 import {createSession,makeStudio,signToken} from '../server.mjs'
 
 const claims=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url'))
@@ -25,6 +26,8 @@ test('LiveKit credentials produce short-lived, role-scoped grants',()=>{
   assert.equal(claims(token).video.room,'test-room')
   assert.deepEqual(claims(token).video.canPublishSources,['screen_share','screen_share_audio'])
   assert.equal(claims(signToken({...options,role:'producer'})).video.canPublish,false)
+  assert.equal(claims(signToken({...options,role:'producer'})).video.canUpdateOwnMetadata,true)
+  assert.equal(claims(token).video.canUpdateOwnMetadata,false)
 })
 const env={LIVEKIT_URL:'wss://example.test',LIVEKIT_API_KEY:'test',LIVEKIT_API_SECRET:'hidden'}
 function request(server,url,{method='GET',body,origin='http://127.0.0.1:4173',host='127.0.0.1:4173',site='same-origin'}={}){
@@ -40,6 +43,7 @@ test('public guest server exposes no producer desk, project configuration or pro
   const options={host:'guest.example',origin:'https://guest.example'}, guestRequest=(url,extra)=>request(guest,url,{...options,...extra})
   assert.match((await request(desk,'/')).body.toString(),/PRODUCER DESK/)
   assert.match((await guestRequest('/guest')).body.toString(),/Join Studio/)
+  assert.equal((await guestRequest('/signals.js')).status,200)
   for(const path of ['/','/api/config','/app.js','/record.js','/.env'])assert.equal((await guestRequest(path)).status,404)
   const config=JSON.parse((await request(desk,'/api/config')).body)
   assert.ok(!JSON.stringify(config).includes('hidden'))
@@ -66,12 +70,33 @@ test('recording sends program video and mixed audio to disk in order and stops i
     const mimeType=recordingFormat(FakeRecorder)
     assert.equal(mimeType,'video/webm;codecs=vp8,opus')
     const writer={async write(blob){chunks.push(blob.value)},async close(){chunks.push('closed')}}
+    const progress=[]
     let recorder
-    const completion=new Promise((onDone,onError)=>{recorder=startRecording({canvas:{captureStream:()=>({getVideoTracks:()=>[videoTrack]})},audio:{getAudioTracks:()=>[audioTrack]},writer,mimeType,onDone,onError})})
+    const completion=new Promise((onDone,onError)=>{recorder=startRecording({canvas:{captureStream:()=>({getVideoTracks:()=>[videoTrack]})},audio:{getAudioTracks:()=>[audioTrack]},writer,mimeType,onDone,onError,onProgress:bytes=>progress.push(bytes)})})
     assert.deepEqual(recorder.stream.tracks,[videoTrack,audioTrack])
     recorder.ondataavailable({data:{size:1,value:'first'}});recorder.stop()
     await completion
     assert.deepEqual(chunks,['first','final','closed'])
     assert.deepEqual(stopped,['program'])
+    assert.deepEqual(progress,[1,2])
   }finally{globalThis.MediaStream=oldStream;globalThis.MediaRecorder=oldRecorder}
+})
+test('tally attributes round-trip so camera operators know when they are live or on deck',()=>{
+  const state=decodeTally(encodeTally({program:['wide','commentary'],preview:['sideline'],recording:true,format:'portrait'}))
+  assert.deepEqual(state,{program:['wide','commentary'],preview:['sideline'],recording:true,format:'portrait'})
+  assert.equal(tallyFor('commentary',state),'program')
+  assert.equal(tallyFor('sideline',state),'preview')
+  assert.equal(tallyFor('interview',state),'off')
+  assert.equal(tallyFor('wide',null),'off')
+  assert.deepEqual(decodeTally(encodeTally({})),{program:[],preview:[],recording:false,format:'landscape'})
+  assert.equal(decodeTally({}),null)
+})
+test('meters read dBFS on a -60 to 0 scale and faders show their gain in dB',()=>{
+  assert.deepEqual(measure(new Float32Array(64)),{level:0,peak:0,clip:false})
+  const full=measure(Float32Array.from({length:64},(_,i)=>i%2?1:-1))
+  assert.equal(full.level,1);assert.equal(full.peak,1);assert.equal(full.clip,true)
+  const half=measure(Float32Array.from({length:64},(_,i)=>i%2?.5:-.5))
+  assert.ok(Math.abs(half.level-(60-6.02)/60)<.001)
+  assert.equal(faderGain(100),1);assert.equal(faderGain(0),0);assert.equal(faderGain(50),.25)
+  assert.equal(formatDb(1),'0.0 dB');assert.equal(formatDb(.5),'−6.0 dB');assert.equal(formatDb(0),'−∞')
 })
