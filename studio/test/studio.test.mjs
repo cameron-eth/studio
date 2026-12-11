@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createHmac} from 'node:crypto'
+import {Readable} from 'node:stream'
+import {shows,takeProgram,defaultFormat,outputFormats} from '../public/scenes.js'
+import {recordingFormat,startRecording} from '../public/record.js'
+import {createSession,makeStudio,signToken} from '../server.mjs'
+
+const claims=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url'))
+test('taking preview switches the Program shot and retains the previous shot in Preview',()=>{
+  assert.deepEqual(takeProgram('wide','sideline'),['sideline','wide'])
+  assert.deepEqual(shows.draft.split,['draft','commentary'])
+})
+test('recording output defaults to landscape and supports a full 9:16 portrait canvas',()=>{
+  assert.equal(defaultFormat,'landscape')
+  assert.deepEqual(outputFormats[defaultFormat],{width:1280,height:720})
+  assert.deepEqual(outputFormats.portrait,{width:720,height:1280})
+})
+test('LiveKit credentials produce short-lived, role-scoped grants',()=>{
+  const options={key:'test',secret:'test-secret',room:'test-room',now:100}
+  const token=signToken({...options,role:'draft'})
+  const [head,body,sig]=token.split('.')
+  assert.equal(sig,createHmac('sha256',options.secret).update(head+'.'+body).digest('base64url'))
+  assert.equal(claims(token).exp,1000)
+  assert.equal(claims(token).video.room,'test-room')
+  assert.deepEqual(claims(token).video.canPublishSources,['screen_share','screen_share_audio'])
+  assert.equal(claims(signToken({...options,role:'producer'})).video.canPublish,false)
+})
+const env={LIVEKIT_URL:'wss://example.test',LIVEKIT_API_KEY:'test',LIVEKIT_API_SECRET:'hidden'}
+function request(server,url,{method='GET',body,origin='http://127.0.0.1:4173',host='127.0.0.1:4173',site='same-origin'}={}){
+  return new Promise(resolve=>{
+    const req=Readable.from(body===undefined?[]:[JSON.stringify(body)])
+    Object.assign(req,{url,method,socket:{localPort:4173},headers:{host,origin,'sec-fetch-site':site,'content-type':'application/json'}})
+    const res={writeHead(status){this.status=status;this.headersSent=true},end(payload){resolve({status:this.status,body:payload})}}
+    server.emit('request',req,res)
+  })
+}
+test('public guest server exposes no producer desk, project configuration or producer token',async()=>{
+  const session=createSession(), desk=makeStudio(env,session), guest=makeStudio(env,session,true)
+  const options={host:'guest.example',origin:'https://guest.example'}, guestRequest=(url,extra)=>request(guest,url,{...options,...extra})
+  assert.match((await request(desk,'/')).body.toString(),/PRODUCER DESK/)
+  assert.match((await guestRequest('/guest')).body.toString(),/Join Studio/)
+  for(const path of ['/','/api/config','/app.js','/record.js','/.env'])assert.equal((await guestRequest(path)).status,404)
+  const config=JSON.parse((await request(desk,'/api/config')).body)
+  assert.ok(!JSON.stringify(config).includes('hidden'))
+  const token=(role,invite,extra)=>guestRequest('/api/token',{method:'POST',body:{role,invite},...extra})
+  assert.equal((await token('producer')).status,403)
+  assert.equal((await token('wide',config.invites.sideline)).status,403)
+  assert.equal((await token('wide',config.invites.wide,{site:'cross-site'})).status,403)
+  const result=await token('wide',config.invites.wide)
+  assert.equal(result.status,200)
+  assert.equal(claims(JSON.parse(result.body).token).video.room,session.room)
+  assert.deepEqual(claims(JSON.parse(result.body).token).video.canPublishSources,['camera','microphone'])
+})
+test('recording sends program video and mixed audio to disk in order and stops its own video capture',async()=>{
+  const chunks=[], stopped=[], audioTrack={id:'mix'}, videoTrack={id:'program',stop(){stopped.push(this.id)}}
+  const oldStream=globalThis.MediaStream, oldRecorder=globalThis.MediaRecorder
+  class FakeRecorder{
+    static isTypeSupported(type){return type.includes('vp8')}
+    constructor(stream){this.stream=stream;this.state='inactive'}
+    start(){this.state='recording'}
+    stop(){this.state='inactive';this.ondataavailable({data:{size:1,value:'final'}});this.onstop()}
+  }
+  globalThis.MediaRecorder=FakeRecorder;globalThis.MediaStream=class{constructor(tracks){this.tracks=tracks}}
+  try{
+    const mimeType=recordingFormat(FakeRecorder)
+    assert.equal(mimeType,'video/webm;codecs=vp8,opus')
+    const writer={async write(blob){chunks.push(blob.value)},async close(){chunks.push('closed')}}
+    let recorder
+    const completion=new Promise((onDone,onError)=>{recorder=startRecording({canvas:{captureStream:()=>({getVideoTracks:()=>[videoTrack]})},audio:{getAudioTracks:()=>[audioTrack]},writer,mimeType,onDone,onError})})
+    assert.deepEqual(recorder.stream.tracks,[videoTrack,audioTrack])
+    recorder.ondataavailable({data:{size:1,value:'first'}});recorder.stop()
+    await completion
+    assert.deepEqual(chunks,['first','final','closed'])
+    assert.deepEqual(stopped,['program'])
+  }finally{globalThis.MediaStream=oldStream;globalThis.MediaRecorder=oldRecorder}
+})

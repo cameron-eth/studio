@@ -1,0 +1,1 @@
+{"name":"studio-local","version":"0.1.0","private":true,"type":"module","engines":{"node":">=20.6"},"scripts":{"dev":"node server.mjs","test":"node --test","share":"node server.mjs --share"}}

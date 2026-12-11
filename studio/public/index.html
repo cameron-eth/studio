@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="shell desk-shell" data-format="landscape">
+  <header class="top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></span>Studio</div>
+    <span class="top-divider" aria-hidden="true"></span>
+    <label class="top-setting">Event<select id="preset"><option value="turkey">Turkey Bowl</option><option value="draft">Fantasy Draft</option></select></label>
+    <label class="top-setting">Format<select id="format"><option value="landscape">16:9 · Landscape</option><option value="portrait">9:16 · Portrait</option></select></label>
+    <div class="top-actions"><span class="pill" id="room-status">Offline</span><time id="clock" aria-label="Recording duration">00:00:00</time><button id="record" class="record" disabled><span id="record-label">Record</span></button></div>
+  </header>
+  <main>
+    <div class="desk-bar">
+      <div><span class="kicker">PRODUCER DESK</span><p id="notice" role="status">Connecting to LiveKit…</p></div>
+      <div class="desk-actions">
+        <button id="connect" hidden>Connect desk</button>
+        <button id="invites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m17-13v6m-3-3h6"/><circle cx="9" cy="7" r="4"/></svg>Guest invites</button>
+      </div>
+    </div>
+    <div class="monitors">
+      <section class="panel program">
+        <header><h2>Program</h2><span id="program-name" class="shot-name"></span></header>
+        <div class="monitor-stage"><canvas id="program" width="1280" height="720" aria-label="Program output"></canvas></div>
+        <div class="monitor-footer"><span class="program-note"><span class="program-indicator" aria-hidden="true"></span><span id="output-label">Recording output</span></span><span id="program-resolution" class="monitor-resolution">1280 × 720</span></div>
+      </section>
+      <section class="panel preview">
+        <header><h2>Preview</h2><span id="preview-name" class="shot-name"></span></header>
+        <div class="monitor-stage"><canvas id="preview" width="1280" height="720" aria-label="Preview output"></canvas></div>
+        <div class="take monitor-footer"><button id="layout">Picture in picture</button><button id="take" class="primary">Take live <span aria-hidden="true">→</span></button></div>
+      </section>
+    </div>
+    <section class="panel block">
+      <header><h2>Sources</h2><span id="source-count" class="section-meta"></span></header>
+      <div id="sources" class="sources"></div>
+    </section>
+    <section class="panel block">
+      <header><div class="audio-heading"><h2>Audio mixer</h2><span class="section-meta">Independent of video cuts</span></div><button id="monitor" aria-pressed="false">Monitor audio</button></header>
+      <div id="mixer" class="mixer"></div>
+    </section>
+  </main>
+</div>
+<dialog id="invite-dialog"><div class="dialog-title"><h2>Guest invites</h2><form method="dialog"><button aria-label="Close">✕</button></form></div><p id="share-note"></p><label for="guest-origin">Guest HTTPS URL <span>(set automatically with the tunnel)</span></label><input id="guest-origin" placeholder="https://your-guest-tunnel.example" type="url"><div id="invite-list"></div><p id="invite-notice" role="status"></p></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
