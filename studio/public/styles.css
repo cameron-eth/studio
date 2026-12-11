@@ -37,6 +37,7 @@ button.ghost{background:transparent;border-color:transparent;box-shadow:none}
 button.ghost:hover{background:var(--accent)}
 button.sm,.button.sm{height:32px;padding:0 12px;gap:6px;font-size:13px}
 button.icon{width:36px;padding:0}
+button.sm.icon{width:32px}
 button[aria-pressed=true]{background:var(--accent);border-color:#ffffff33}
 
 /* Input / Select */
@@ -99,8 +100,7 @@ main{padding:0 24px 32px}
 .preview h2::before{background:var(--cue)}
 .monitor-stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;min-width:0;overflow:hidden;background:#000;border-block:1px solid var(--border)}
 canvas{display:block}
-.monitor-stage canvas{width:100%;height:100%;object-fit:contain}
-.desk-shell[data-format=portrait] .monitor-stage canvas{width:auto;max-width:100%;height:100%;aspect-ratio:9/16}
+.monitor-stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .monitor-footer{display:flex;align-items:center;gap:8px;min-height:56px;padding:10px 16px}
 .program .monitor-footer{justify-content:space-between}
 .program-note,.monitor-resolution{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -295,3 +295,14 @@ button.join{width:100%;max-width:360px;height:44px;font-size:15px}
   .strip{width:120px}
   .strip-body{height:150px}
 }
+
+/* Monitor tools */
+.monitor-tools{display:flex;align-items:center;gap:4px;min-width:0}
+.monitor-tools .shot-name{margin-right:6px}
+.source-tools{display:flex;gap:4px}
+.source-tools button{height:28px;font-size:12px}
+.source-tools button.icon{width:28px}
+#fill{min-width:44px}
+.monitor-stage:fullscreen{background:#000;border:0}
+.monitor-stage:fullscreen .on-air{top:20px;left:20px}
+@media(max-width:760px){.monitor-tools .shot-name{display:none}}

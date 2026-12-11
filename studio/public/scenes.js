@@ -17,3 +17,16 @@ export const outputFormats={
   landscape:{width:1280,height:720},
   portrait:{width:720,height:1280},
 }
+
+// Per-camera orientation: quarter-turn rotation, mirror, and fit (whole image) or fill (crop to frame).
+export const defaultTransform={rotate:0,mirror:false,fill:false}
+export function normalizeTransform(value){
+  const rotate=[0,90,180,270].includes(value?.rotate)?value.rotate:0
+  return {rotate,mirror:value?.mirror===true,fill:value?.fill===true}
+}
+export function placeVideo(videoWidth,videoHeight,width,height,{rotate=0,fill=false}={}){
+  const turned=rotate%180!==0
+  const frameWidth=turned?videoHeight:videoWidth, frameHeight=turned?videoWidth:videoHeight
+  const scale=(fill?Math.max:Math.min)(width/frameWidth,height/frameHeight)
+  return {width:videoWidth*scale,height:videoHeight*scale}
+}

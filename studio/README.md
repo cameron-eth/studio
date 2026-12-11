@@ -32,6 +32,10 @@ The camera page works as a viewfinder. It lights a red **LIVE** tally when that 
 
 Select a source (or press 1–4), then **Take live** (or Space) to move it from Preview to Program. Double-click a source to take it straight to Program.
 
+The Program monitor is the live recording output. Use its pop-out button to open Program in its own window (drag it to a second screen, double-click for full screen), or the full-screen button to fill this screen. Press Esc to exit full screen.
+
+When a camera is cued in Preview, the buttons in the Preview header set that camera's orientation: rotate it 90° at a time (for a sideways phone or mount), mirror it, and switch between **Fit** (whole image, with bars if the shapes differ) and **Fill** (crop to fill the frame). Fill is handy in 9:16 so landscape phones fill the vertical frame. Each camera keeps its own settings, and they apply everywhere that camera appears, including the recording.
+
 **Edit slate** (in Sources) customizes the Break screen for the current event: headline (type your own or pick Be right back, Starting soon, Halftime, Technical difficulties, Thanks for watching), subtitle, a countdown in minutes, and a background color or your own image. Changes show on Program as you type, and **Take slate live** cuts to it. Each event remembers its own slate. Recording follows Program, while the audio mixer is independent of the current shot.
 
 The mixer has a strip per channel with a live level meter (green to −12 dB, amber to −6 dB, red above, with peak hold and a clip light), a fader with its gain in dB (double-click to reset), **Mute** and **Solo**. The **Master** strip sets the level going to the recording and meters the final mix. Commentary audio is on by default. Unmute other channels when you want them in the mix. Meters start after your first click on the desk. **Monitor audio** controls what you hear locally. **Solo** plays only the soloed channels in your headphones (pre-fader, so you can check a muted mic) without changing the recording. Mixer settings are remembered.

@@ -1,4 +1,4 @@
-import {shows,sources,takeProgram,defaultFormat,outputFormats} from './scenes.js'
+import {shows,sources,takeProgram,defaultFormat,outputFormats,defaultTransform,normalizeTransform,placeVideo} from './scenes.js'
 import {sdk,joinCredentials} from './livekit.js'
 import {ProgramAudio,startRecording,recordingFormat,faderGain,formatDb} from './record.js'
 import {encodeTally} from './signals.js'
@@ -27,6 +27,10 @@ try{
   }
   if(Number.isFinite(saved?.master))master=Math.min(100,Math.max(0,saved.master))
 }catch{}
+const transformKey='studio-transforms-v1'
+const transforms={}
+try{const saved=JSON.parse(store.get(transformKey)||'{}');for(const id of sourceIds)transforms[id]=normalizeTransform(saved?.[id])}catch{for(const id of sourceIds)transforms[id]={...defaultTransform}}
+let popout=null
 let slates={}
 try{const saved=JSON.parse(store.get(slateKey)||'{}');if(saved&&typeof saved==='object')slates=saved}catch{}
 let slate=defaultSlate(), slateImage=null
@@ -55,6 +59,15 @@ function refresh(){
   $('connect').hidden=connection!=='offline'
   $('program-name').textContent=label(program)
   $('preview-name').textContent=label(preview)
+  const target=orientTarget()
+  $('source-tools').hidden=!target
+  if(target){
+    const t=transforms[target]
+    $('rotate-label').textContent=t.rotate+'°'
+    $('rotate').setAttribute('aria-label','Rotate '+label(target)+', now '+t.rotate+' degrees')
+    $('mirror').setAttribute('aria-pressed',String(t.mirror))
+    $('fill').setAttribute('aria-pressed',String(t.fill));$('fill').textContent=t.fill?'Fill':'Fit'
+  }
   $('layout').setAttribute('aria-pressed',String(preview==='split'))
   $('take').disabled=program===preview
   $('preset').disabled=$('format').disabled=!!recorder||saving
@@ -111,6 +124,30 @@ function publishTally(){
     sentTally='';tallyRetryAt=Date.now()+5000
     setTimeout(publishTally,5100)
   })
+}
+// Orientation tools act on the camera cued in Preview.
+function orientTarget(){return preview!=='split'&&sourceIds.includes(preview)?preview:null}
+function orient(change){
+  const id=orientTarget()
+  if(!id)return
+  transforms[id]=normalizeTransform({...transforms[id],...change(transforms[id])})
+  store.set(transformKey,JSON.stringify(transforms));refresh()
+}
+function openPopout(){
+  if(popout&&!popout.win.closed){popout.win.focus();return}
+  const win=window.open('','studio-program','popup,width=1024,height=600')
+  if(!win){say('Allow pop-ups for this page to open Program in its own window.');return}
+  const stream=$('program').captureStream(30), doc=win.document
+  doc.title='Studio · Program'
+  doc.body.style.cssText='margin:0;height:100vh;background:#000;overflow:hidden;cursor:none'
+  const video=doc.createElement('video')
+  video.muted=true;video.autoplay=true;video.playsInline=true
+  video.style.cssText='display:block;width:100%;height:100%;object-fit:contain'
+  video.title='Double-click for full screen'
+  video.ondblclick=()=>doc.fullscreenElement?doc.exitFullscreen():video.requestFullscreen?.()
+  video.srcObject=stream;doc.body.replaceChildren(video);video.play().catch(()=>{})
+  win.addEventListener('pagehide',()=>{stream.getTracks().forEach(track=>track.stop());if(popout?.win===win)popout=null})
+  popout={win,stream}
 }
 function setPreview(id){preview=id;refresh()}
 function take(){if(program===preview)return;[program,preview]=takeProgram(program,preview);refresh()}
@@ -170,8 +207,10 @@ function drawSource(ctx,id,x,y,w,h){
   ctx.fillStyle='#09090b';ctx.fillRect(x,y,w,h)
   const video=videos.get(id)?.element
   if(video?.readyState>=2&&video.videoWidth>0){
-    const scale=Math.min(w/video.videoWidth,h/video.videoHeight),vw=video.videoWidth*scale,vh=video.videoHeight*scale
-    ctx.drawImage(video,x+(w-vw)/2,y+(h-vh)/2,vw,vh);return
+    const t=transforms[id]||defaultTransform, {width:vw,height:vh}=placeVideo(video.videoWidth,video.videoHeight,w,h,t)
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
+    ctx.translate(x+w/2,y+h/2);if(t.rotate)ctx.rotate(t.rotate*Math.PI/180);if(t.mirror)ctx.scale(-1,1)
+    ctx.drawImage(video,-vw/2,-vh/2,vw,vh);ctx.restore();return
   }
   if(id==='break'){drawSlate(ctx,slate,slateImage,x,y,w,h);return}
   ctx.textAlign='center';ctx.textBaseline='middle'
@@ -329,6 +368,15 @@ $('connect').onclick=connect
 $('record').onclick=record
 $('layout').onclick=()=>setPreview('split')
 $('take').onclick=take
+$('rotate').onclick=()=>orient(t=>({rotate:(t.rotate+90)%360}))
+$('mirror').onclick=()=>orient(t=>({mirror:!t.mirror}))
+$('fill').onclick=()=>orient(t=>({fill:!t.fill}))
+$('popout').onclick=openPopout
+$('fullscreen').onclick=()=>{
+  const stage=document.querySelector('.program .monitor-stage')
+  if(document.fullscreenElement)document.exitFullscreen();else stage.requestFullscreen?.().catch(err=>say('Could not go full screen: '+err.message))
+}
+window.addEventListener('pagehide',()=>popout?.win.close())
 $('monitor').onclick=()=>setMonitor(!monitor)
 $('clear-solo').onclick=()=>{solo.clear();refresh()}
 $('master-fader').oninput=event=>{master=Number(event.target.value);saveMix();refresh()}

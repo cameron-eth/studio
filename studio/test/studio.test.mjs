@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHmac} from 'node:crypto'
 import {Readable} from 'node:stream'
-import {shows,takeProgram,defaultFormat,outputFormats} from '../public/scenes.js'
+import {shows,takeProgram,defaultFormat,outputFormats,normalizeTransform,placeVideo} from '../public/scenes.js'
 import {recordingFormat,startRecording,faderGain,formatDb} from '../public/record.js'
 import {encodeTally,decodeTally,tallyFor,measure} from '../public/signals.js'
 import {defaultSlate,normalizeSlate,formatCountdown,wrapLines,backgrounds} from '../public/slate.js'
@@ -113,4 +113,12 @@ test('break slate keeps typed text, rejects bad saved values and formats its cou
   const width=text=>text.length
   assert.deepEqual(wrapLines(width,'Technical difficulties please stand by',16,2),['Technical','difficulties please stand by'])
   assert.deepEqual(wrapLines(width,'  Be right back ',20,2),['Be right back'])
+})
+test('camera orientation fits or fills the frame and swaps sides when turned a quarter',()=>{
+  assert.deepEqual(placeVideo(1920,1080,720,1280),{width:720,height:405})
+  assert.deepEqual(placeVideo(1920,1080,720,1280,{fill:true}),{width:1280*1920/1080,height:1280})
+  assert.deepEqual(placeVideo(1920,1080,720,1280,{rotate:90}),{width:1280,height:720})
+  assert.deepEqual(placeVideo(1080,1920,1280,720,{rotate:270,fill:true}),{width:720,height:1280})
+  assert.deepEqual(normalizeTransform({rotate:45,mirror:'yes',fill:true}),{rotate:0,mirror:false,fill:true})
+  assert.deepEqual(normalizeTransform(undefined),{rotate:0,mirror:false,fill:false})
 })
