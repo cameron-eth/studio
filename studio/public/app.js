@@ -389,11 +389,15 @@ $('invites').onclick=async()=>{
 $('guest-origin').oninput=event=>{selectedOrigin=event.target.value;inviteList()}
 // Browsers keep audio suspended until the first gesture; start the meters on it.
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{prepareAudio().catch(()=>{})},{once:true,capture:true})
+// Space always takes and 1–4 always cue, even when a button has focus. Otherwise Space would press the
+// focused button, and right after clicking Record that would stop the recording. Enter still presses buttons.
+const shortcutsOff=event=>$('invite-dialog').open||$('slate-dialog').open||event.altKey||event.metaKey||event.ctrlKey||!!event.target.closest('input:not([type=range]),select,textarea,[contenteditable]')
 document.addEventListener('keydown',event=>{
-  if($('invite-dialog').open||$('slate-dialog').open||event.repeat||event.altKey||event.metaKey||event.ctrlKey||event.target.closest('button,input,select,a'))return
-  if(event.code==='Space'){event.preventDefault();take()}
-  if(/^Digit[1-4]$/.test(event.code))setPreview(show.sources[Number(event.code.slice(-1))-1])
+  if(shortcutsOff(event))return
+  if(event.code==='Space'){event.preventDefault();if(!event.repeat)take();return}
+  if(!event.repeat&&/^Digit[1-4]$/.test(event.code))setPreview(show.sources[Number(event.code.slice(-1))-1])
 })
+document.addEventListener('keyup',event=>{if(event.code==='Space'&&!shortcutsOff(event))event.preventDefault()})
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&recorder)holdWake(true)})
 window.addEventListener('beforeunload',event=>{if(recorder||saving){event.preventDefault();event.returnValue=''}})
 setInterval(()=>{
