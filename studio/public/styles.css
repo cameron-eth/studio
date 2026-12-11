@@ -57,7 +57,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 
 /* Desk layout */
 .shell{max-width:1600px;margin:0 auto}
-.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:16px;min-height:60px;padding:10px 24px;border-bottom:1px solid var(--border);background:#09090bf2;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.top{display:flex;align-items:center;gap:16px;min-height:60px;padding:10px 24px;border-bottom:1px solid var(--border);background:var(--background)}
 .brand{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;letter-spacing:-.01em}
 .brand-mark{display:grid;place-content:center;width:28px;height:28px;border-radius:calc(var(--radius) - 2px);background:var(--primary);color:var(--primary-foreground)}
 .top-divider{width:1px;height:24px;background:var(--border)}
