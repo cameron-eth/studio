@@ -111,7 +111,12 @@ if(valid){
   $('guest-title').textContent=names[role]
   document.title=names[role]+' · Studio'
   $('guest-tip').textContent=screen?'Use a desktop browser and choose the tab you want to share. Your producer chooses when it is recorded.':'Your producer chooses what goes into the recording. You can leave and rejoin with this same link.'
-  $('join').onclick=()=>perform(async()=>{
+  $('join').onclick=()=>{
+    // Create audio inside the tap so mobile browsers allow the mic meter to run.
+    try{watchLevel.context??=new AudioContext()}catch{}
+    join()
+  }
+  const join=()=>perform(async()=>{
     if(!window.isSecureContext)throw new Error('Open the HTTPS invite link to access your camera or mic.')
     const credentials=await joinCredentials(role,invite),{Room,RoomEvent}=await sdk(),next=new Room({dynacast:true})
     await next.connect(credentials.url,credentials.token,{autoSubscribe:false})

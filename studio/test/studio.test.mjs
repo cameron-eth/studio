@@ -5,6 +5,7 @@ import {Readable} from 'node:stream'
 import {shows,takeProgram,defaultFormat,outputFormats} from '../public/scenes.js'
 import {recordingFormat,startRecording,faderGain,formatDb} from '../public/record.js'
 import {encodeTally,decodeTally,tallyFor,measure} from '../public/signals.js'
+import {defaultSlate,normalizeSlate,formatCountdown,wrapLines,backgrounds} from '../public/slate.js'
 import {createSession,makeStudio,signToken} from '../server.mjs'
 
 const claims=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url'))
@@ -42,9 +43,10 @@ test('public guest server exposes no producer desk, project configuration or pro
   const session=createSession(), desk=makeStudio(env,session), guest=makeStudio(env,session,true)
   const options={host:'guest.example',origin:'https://guest.example'}, guestRequest=(url,extra)=>request(guest,url,{...options,...extra})
   assert.match((await request(desk,'/')).body.toString(),/PRODUCER DESK/)
+  assert.equal((await request(desk,'/slate.js')).status,200)
   assert.match((await guestRequest('/guest')).body.toString(),/Join Studio/)
   assert.equal((await guestRequest('/signals.js')).status,200)
-  for(const path of ['/','/api/config','/app.js','/record.js','/.env'])assert.equal((await guestRequest(path)).status,404)
+  for(const path of ['/','/api/config','/app.js','/record.js','/slate.js','/.env'])assert.equal((await guestRequest(path)).status,404)
   const config=JSON.parse((await request(desk,'/api/config')).body)
   assert.ok(!JSON.stringify(config).includes('hidden'))
   const token=(role,invite,extra)=>guestRequest('/api/token',{method:'POST',body:{role,invite},...extra})
@@ -99,4 +101,16 @@ test('meters read dBFS on a -60 to 0 scale and faders show their gain in dB',()=
   assert.ok(Math.abs(half.level-(60-6.02)/60)<.001)
   assert.equal(faderGain(100),1);assert.equal(faderGain(0),0);assert.equal(faderGain(50),.25)
   assert.equal(formatDb(1),'0.0 dB');assert.equal(formatDb(.5),'−6.0 dB');assert.equal(formatDb(0),'−∞')
+})
+test('break slate keeps typed text, rejects bad saved values and formats its countdown',()=>{
+  assert.deepEqual(defaultSlate('Turkey Bowl'),{title:'Be right back',subtitle:'Turkey Bowl',background:'midnight',minutes:5,countdownEnd:null})
+  const custom=normalizeSlate({title:'Halftime',subtitle:'',background:'field',minutes:12,countdownEnd:5000},'Turkey Bowl')
+  assert.deepEqual(custom,{title:'Halftime',subtitle:'',background:'field',minutes:12,countdownEnd:5000})
+  const bad=normalizeSlate({title:7,subtitle:'x'.repeat(500),background:'neon',minutes:0,countdownEnd:'soon'},'Draft')
+  assert.equal(bad.title,'Be right back');assert.equal(bad.subtitle.length,100);assert.equal(bad.background,'midnight');assert.equal(bad.minutes,5);assert.equal(bad.countdownEnd,null)
+  assert.ok(Object.keys(backgrounds).length>=4)
+  assert.equal(formatCountdown(299_001),'5:00');assert.equal(formatCountdown(59_000),'0:59');assert.equal(formatCountdown(-5),'0:00');assert.equal(formatCountdown(3_723_000),'1:02:03')
+  const width=text=>text.length
+  assert.deepEqual(wrapLines(width,'Technical difficulties please stand by',16,2),['Technical','difficulties please stand by'])
+  assert.deepEqual(wrapLines(width,'  Be right back ',20,2),['Be right back'])
 })

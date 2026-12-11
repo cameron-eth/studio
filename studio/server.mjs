@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 
 const staticTypes={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'}
 const common={'/styles.css':'styles.css','/livekit.js':'livekit.js','/signals.js':'signals.js'}
-const deskFiles={...common,'/':'index.html','/app.js':'app.js','/record.js':'record.js','/scenes.js':'scenes.js'}
+const deskFiles={...common,'/':'index.html','/app.js':'app.js','/record.js':'record.js','/scenes.js':'scenes.js','/slate.js':'slate.js'}
 const guestFiles={...common,'/guest':'guest.html','/guest.js':'guest.js'}
 const roles={wide:['camera','microphone'],sideline:['camera','microphone'],interview:['camera','microphone'],commentary:['camera','microphone'],draft:['screen_share','screen_share_audio']}
 const labels={wide:'Wide Cam',sideline:'Sideline Cam',interview:'Interview Cam',commentary:'Commentary',draft:'Draft Board'}

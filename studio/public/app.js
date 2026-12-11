@@ -2,6 +2,7 @@ import {shows,sources,takeProgram,defaultFormat,outputFormats} from './scenes.js
 import {sdk,joinCredentials} from './livekit.js'
 import {ProgramAudio,startRecording,recordingFormat,faderGain,formatDb} from './record.js'
 import {encodeTally} from './signals.js'
+import {backgrounds,quickTitles,defaultSlate,normalizeSlate,drawSlate} from './slate.js'
 
 const $=id=>document.getElementById(id)
 const showIds=Object.keys(shows), sourceIds=['wide','sideline','draft','interview','commentary']
@@ -9,9 +10,10 @@ const mixDefaults=()=>Object.fromEntries(sourceIds.map(id=>[id,{muted:id!=='comm
 const activeMix=()=>Object.fromEntries(show.mix.map(id=>[id,mix[id]]))
 const store={
   get(key){try{return localStorage.getItem(key)}catch{return null}},
-  set(key,value){try{localStorage.setItem(key,value)}catch{}},
+  set(key,value){try{localStorage.setItem(key,value);return true}catch{return false}},
+  remove(key){try{localStorage.removeItem(key)}catch{}},
 }
-const presetKey='studio-preset-v2', formatKey='studio-format-v1', mixKey='studio-mix-v1'
+const presetKey='studio-preset-v2', formatKey='studio-format-v1', mixKey='studio-mix-v1', slateKey='studio-slate-v1', slateImageKey=id=>'studio-slate-image-v1-'+id
 let mode=store.get(presetKey)
 if(!showIds.includes(mode))mode='turkey'
 let format=store.get(formatKey)
@@ -25,10 +27,13 @@ try{
   }
   if(Number.isFinite(saved?.master))master=Math.min(100,Math.max(0,saved.master))
 }catch{}
+let slates={}
+try{const saved=JSON.parse(store.get(slateKey)||'{}');if(saved&&typeof saved==='object')slates=saved}catch{}
+let slate=defaultSlate(), slateImage=null
 const solo=new Set()
 const videos=new Map(), audios=new Map(), audioSinks=new Map(), cards=new Map(), channels=new Map(), participants=new Map(), meters=new Map()
 let room, connection='offline', audio, config, recorder, startedAt=null, saving=false, monitor=false, selectedOrigin=''
-let written=0, saveName='', sentTally='', announce=false, wakeLock=null
+let written=0, saveName='', sentTally='', tallyRetryAt=0, announce=false, wakeLock=null
 const say=message=>$('notice').textContent=message
 const label=id=>id==='split'?'Picture in picture':sources[id].name
 const composition=id=>id==='split'?show.split:[id]
@@ -81,13 +86,16 @@ function refresh(){
     ch.node.classList.toggle('soloed',soloed)
     ch.node.classList.toggle('no-signal',!audios.has(id))
     if(document.activeElement!==ch.fader)ch.fader.value=volume
+    ch.fader.style.setProperty('--fill',volume+'%')
     ch.db.value=muted?'Muted':formatDb(faderGain(volume))
   }
   $('master-fader').value=master
+  $('master-fader').style.setProperty('--fill',master+'%')
   $('master-db').value=formatDb(faderGain(master))
   $('clear-solo').hidden=solo.size===0
   $('mixer-meta').textContent=solo.size?'Solo is in your headphones only. The recording still gets the full mix.':audio?.context.state==='running'?'Independent of video cuts':'Click anywhere on the desk to start the level meters'
   audio?.sync(audios,activeMix(),{master,solo:[...solo]})
+  refreshSlateEditor()
   publishTally()
 }
 // Camera operators read this from the desk's participant attributes to light their tally.
@@ -96,9 +104,13 @@ function publishTally(){
   if(connection!=='connected'||typeof local?.setAttributes!=='function')return
   const attributes=encodeTally({program:guestIds(program),preview:guestIds(preview),recording:!!recorder,format})
   const key=JSON.stringify(attributes)
-  if(key===sentTally)return
+  if(key===sentTally||Date.now()<tallyRetryAt)return
   sentTally=key
-  local.setAttributes(attributes).catch(()=>{if(sentTally===key)sentTally=''})
+  local.setAttributes(attributes).catch(()=>{
+    if(sentTally!==key)return
+    sentTally='';tallyRetryAt=Date.now()+5000
+    setTimeout(publishTally,5100)
+  })
 }
 function setPreview(id){preview=id;refresh()}
 function take(){if(program===preview)return;[program,preview]=takeProgram(program,preview);refresh()}
@@ -155,30 +167,31 @@ function paintMeter(meter,reading,now){
   if(text!==meter.text){meter.text=text;meter.status.textContent=text;meter.status.dataset.state=text==='Live signal'?'live':text==='Silent'?'silent':''}
 }
 function drawSource(ctx,id,x,y,w,h){
-  ctx.fillStyle='#0c121b';ctx.fillRect(x,y,w,h)
+  ctx.fillStyle='#09090b';ctx.fillRect(x,y,w,h)
   const video=videos.get(id)?.element
   if(video?.readyState>=2&&video.videoWidth>0){
     const scale=Math.min(w/video.videoWidth,h/video.videoHeight),vw=video.videoWidth*scale,vh=video.videoHeight*scale
     ctx.drawImage(video,x+(w-vw)/2,y+(h-vh)/2,vw,vh);return
   }
-  const slate=id==='break';ctx.textAlign='center';ctx.textBaseline='middle'
-  ctx.fillStyle=slate?'#f1f4f9':'#a5b3c7'
-  ctx.font='650 '+Math.round(w*(slate ? .044 : .037))+'px system-ui'
-  ctx.fillText(slate?'Be right back':label(id),x+w/2,y+h*.46,w*.92)
-  ctx.fillStyle='#8292ac';ctx.font='500 '+Math.round(w*.024)+'px system-ui'
-  ctx.fillText(slate?show.name:participants.has(id)?'Waiting for video':'No feed connected',x+w/2,y+h*.61,w*.92)
+  if(id==='break'){drawSlate(ctx,slate,slateImage,x,y,w,h);return}
+  ctx.textAlign='center';ctx.textBaseline='middle'
+  ctx.fillStyle='#a1a1aa';ctx.font='600 '+Math.round(w*.037)+'px Geist,system-ui'
+  ctx.fillText(label(id),x+w/2,y+h*.46,w*.92)
+  ctx.fillStyle='#71717a';ctx.font='500 '+Math.round(w*.024)+'px Geist,system-ui'
+  ctx.fillText(participants.has(id)?'Waiting for video':'No feed connected',x+w/2,y+h*.61,w*.92)
 }
 function draw(canvas,id){
   const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas
   const [main,inset]=composition(id)
   drawSource(ctx,main,0,0,w,h)
   if(inset){const iw=w*.28,ih=iw*9/16,x=w-iw-w*.027,y=h-ih-h*.046
-    ctx.strokeStyle='#d9e6f5';ctx.lineWidth=3;ctx.strokeRect(x-2,y-2,iw+4,ih+4);drawSource(ctx,inset,x,y,iw,ih)
+    ctx.strokeStyle='#fafafa';ctx.lineWidth=3;ctx.strokeRect(x-2,y-2,iw+4,ih+4);drawSource(ctx,inset,x,y,iw,ih)
   }
 }
 function frame(now){
   draw($('program'),program);draw($('preview'),preview)
   for(const [id,card] of cards)draw(card.canvas,id)
+  if($('slate-dialog').open){const canvas=$('slate-preview');drawSlate(canvas.getContext('2d'),slate,slateImage,0,0,canvas.width,canvas.height)}
   const levels=audio?.levels()
   for(const [id,meter] of meters)paintMeter(meter,levels?.get(id),now)
   requestAnimationFrame(frame)
@@ -302,6 +315,7 @@ function applyOutputFormat(){
     canvas.width=width;canvas.height=height
     draw(canvas,id==='program'?program:preview)
   }
+  $('slate-preview').width=Math.round(width/2);$('slate-preview').height=Math.round(height/2)
 }
 $('format').onchange=event=>{
   if(recorder||saving||!Object.hasOwn(outputFormats,event.target.value))return
@@ -310,7 +324,7 @@ $('format').onchange=event=>{
   applyOutputFormat();publishTally()
 }
 $('preset').value=mode
-$('preset').onchange=event=>{mode=event.target.value;show=shows[mode];store.set(presetKey,mode);program='break';preview=show.sources[0];buildSources()}
+$('preset').onchange=event=>{mode=event.target.value;show=shows[mode];store.set(presetKey,mode);program='break';preview=show.sources[0];loadSlate();buildSources()}
 $('connect').onclick=connect
 $('record').onclick=record
 $('layout').onclick=()=>setPreview('split')
@@ -328,7 +342,7 @@ $('guest-origin').oninput=event=>{selectedOrigin=event.target.value;inviteList()
 // Browsers keep audio suspended until the first gesture; start the meters on it.
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{prepareAudio().catch(()=>{})},{once:true,capture:true})
 document.addEventListener('keydown',event=>{
-  if($('invite-dialog').open||event.repeat||event.altKey||event.metaKey||event.ctrlKey||event.target.closest('button,input,select,a'))return
+  if($('invite-dialog').open||$('slate-dialog').open||event.repeat||event.altKey||event.metaKey||event.ctrlKey||event.target.closest('button,input,select,a'))return
   if(event.code==='Space'){event.preventDefault();take()}
   if(/^Digit[1-4]$/.test(event.code))setPreview(show.sources[Number(event.code.slice(-1))-1])
 })
@@ -338,4 +352,93 @@ setInterval(()=>{
   const seconds=startedAt===null?0:Math.floor((Date.now()-startedAt)/1000)
   $('clock').textContent=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':')
 },250)
-applyOutputFormat();buildSources();requestAnimationFrame(frame);connect()
+// Break slate editor
+function loadSlate(){
+  slate=normalizeSlate(slates[mode],show.name)
+  slateImage=null
+  const data=store.get(slateImageKey(mode))
+  if(data){const image=new Image();image.src=data;slateImage=image}
+  fillSlateForm()
+}
+function saveSlate(){slates[mode]=slate;store.set(slateKey,JSON.stringify(slates));refreshSlateEditor()}
+function fillSlateForm(){
+  $('slate-title').value=slate.title
+  $('slate-subtitle').value=slate.subtitle
+  $('slate-minutes').value=slate.minutes
+  refreshSlateEditor()
+}
+function refreshSlateEditor(){
+  const running=Number.isFinite(slate.countdownEnd)
+  $('slate-countdown').textContent=running?'Stop countdown':'Start countdown'
+  $('slate-countdown').setAttribute('aria-pressed',String(running))
+  $('slate-clear-image').hidden=!slateImage
+  for(const swatch of $('slate-swatches').children){
+    const on=!slateImage&&swatch.dataset.background===slate.background
+    swatch.setAttribute('aria-checked',String(on));swatch.tabIndex=on||(!!slateImage&&swatch===$('slate-swatches').firstElementChild)?0:-1
+  }
+  for(const chip of $('slate-quick').children)chip.setAttribute('aria-pressed',String(chip.textContent===slate.title))
+  $('slate-onair').hidden=program!=='break'
+  $('slate-take').disabled=program==='break'
+  $('slate-take').textContent=program==='break'?'Slate is on Program':'Take slate live'
+}
+async function setSlateImage(file){
+  if(!file)return
+  if(!file.type.startsWith('image/'))throw new Error('Choose an image file.')
+  const url=URL.createObjectURL(file)
+  try{
+    const source=new Image();source.src=url;await source.decode()
+    const scale=Math.min(1,1920/source.naturalWidth,1920/source.naturalHeight)
+    const canvas=document.createElement('canvas');canvas.width=Math.round(source.naturalWidth*scale);canvas.height=Math.round(source.naturalHeight*scale)
+    canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height)
+    const data=canvas.toDataURL('image/jpeg',.86)
+    const image=new Image();image.src=data;await image.decode()
+    slateImage=image
+    if(!store.set(slateImageKey(mode),data))say('The slate image is on Program but too large to remember after a reload.')
+  }finally{URL.revokeObjectURL(url)}
+  refreshSlateEditor()
+}
+for(const title of quickTitles){
+  const chip=document.createElement('button');chip.type='button';chip.className='quick';chip.textContent=title
+  chip.onclick=()=>{slate.title=title;$('slate-title').value=title;saveSlate()}
+  $('slate-quick').append(chip)
+}
+for(const [key,bg] of Object.entries(backgrounds)){
+  const swatch=document.createElement('button');swatch.type='button';swatch.className='swatch';swatch.dataset.background=key
+  swatch.setAttribute('role','radio');swatch.setAttribute('aria-label',bg.name);swatch.title=bg.name
+  swatch.style.background='radial-gradient(circle at 50% 30%,'+bg.from+','+bg.to+')'
+  swatch.onclick=()=>{
+    slate.background=key
+    if(slateImage){slateImage=null;store.remove(slateImageKey(mode))}
+    saveSlate()
+  }
+  $('slate-swatches').append(swatch)
+}
+$('slate-swatches').onkeydown=event=>{
+  const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[event.key]
+  if(!step)return
+  event.preventDefault()
+  const keys=Object.keys(backgrounds), next=keys[(keys.indexOf(slate.background)+step+keys.length)%keys.length]
+  $('slate-swatches').querySelector('[data-background='+next+']').click()
+  $('slate-swatches').querySelector('[data-background='+next+']').focus()
+}
+$('slate-title').oninput=event=>{slate.title=event.target.value;saveSlate()}
+$('slate-subtitle').oninput=event=>{slate.subtitle=event.target.value;saveSlate()}
+$('slate-minutes').onchange=event=>{
+  const minutes=Math.round(Number(event.target.value))
+  slate.minutes=Number.isFinite(minutes)?Math.min(180,Math.max(1,minutes)):5
+  event.target.value=slate.minutes;saveSlate()
+}
+$('slate-countdown').onclick=()=>{
+  slate.countdownEnd=Number.isFinite(slate.countdownEnd)?null:Date.now()+slate.minutes*60_000
+  saveSlate()
+}
+$('slate-image').onchange=async event=>{
+  try{await setSlateImage(event.target.files[0])}catch(err){say('Could not use that image: '+err.message)}
+  event.target.value=''
+}
+$('slate-clear-image').onclick=()=>{slateImage=null;store.remove(slateImageKey(mode));refreshSlateEditor()}
+$('slate-reset').onclick=()=>{slate=defaultSlate(show.name);slateImage=null;store.remove(slateImageKey(mode));saveSlate();fillSlateForm()}
+$('slate-take').onclick=()=>{setPreview('break');take()}
+$('edit-slate').onclick=()=>{fillSlateForm();$('slate-dialog').showModal();$('slate-title').focus();$('slate-title').select()}
+
+applyOutputFormat();loadSlate();buildSources();requestAnimationFrame(frame);connect()

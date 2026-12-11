@@ -30,7 +30,9 @@ The camera page works as a viewfinder. It lights a red **LIVE** tally when that 
 
 ## Record
 
-Select a source (or press 1–4), then **Take live** (or Space) to move it from Preview to Program. Double-click a source to take it straight to Program. Recording follows Program, while the audio mixer is independent of the current shot.
+Select a source (or press 1–4), then **Take live** (or Space) to move it from Preview to Program. Double-click a source to take it straight to Program.
+
+**Edit slate** (in Sources) customizes the Break screen for the current event: headline (type your own or pick Be right back, Starting soon, Halftime, Technical difficulties, Thanks for watching), subtitle, a countdown in minutes, and a background color or your own image. Changes show on Program as you type, and **Take slate live** cuts to it. Each event remembers its own slate. Recording follows Program, while the audio mixer is independent of the current shot.
 
 The mixer has a strip per channel with a live level meter (green to −12 dB, amber to −6 dB, red above, with peak hold and a clip light), a fader with its gain in dB (double-click to reset), **Mute** and **Solo**. The **Master** strip sets the level going to the recording and meters the final mix. Commentary audio is on by default. Unmute other channels when you want them in the mix. Meters start after your first click on the desk. **Monitor audio** controls what you hear locally. **Solo** plays only the soloed channels in your headphones (pre-fader, so you can check a muted mic) without changing the recording. Mixer settings are remembered.
 

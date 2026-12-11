@@ -5,15 +5,18 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div class="shell desk-shell" data-format="landscape">
   <header class="top">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></span>Studio</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></span>Studio</div>
     <span class="top-divider" aria-hidden="true"></span>
-    <label class="top-setting">Event<select id="preset"><option value="turkey">Turkey Bowl</option><option value="draft">Fantasy Draft</option></select></label>
-    <label class="top-setting">Format<select id="format"><option value="landscape">16:9 · Landscape</option><option value="portrait">9:16 · Portrait</option></select></label>
+    <label class="top-setting"><span>Event</span><select id="preset"><option value="turkey">Turkey Bowl</option><option value="draft">Fantasy Draft</option></select></label>
+    <label class="top-setting"><span>Format</span><select id="format"><option value="landscape">16:9 · Landscape</option><option value="portrait">9:16 · Portrait</option></select></label>
     <div class="top-actions"><span class="pill" id="room-status">Offline</span><time id="clock" aria-label="Recording duration">00:00:00</time><button id="record" class="record" disabled><span id="record-label">Record</span></button></div>
   </header>
   <main>
@@ -21,7 +24,7 @@
       <div><span class="kicker">PRODUCER DESK</span><p id="notice" role="status">Connecting to LiveKit…</p></div>
       <div class="desk-actions">
         <button id="connect" hidden>Connect desk</button>
-        <button id="invites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m17-13v6m-3-3h6"/><circle cx="9" cy="7" r="4"/></svg>Guest invites</button>
+        <button id="invites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m17-13v6m-3-3h6"/><circle cx="9" cy="7" r="4"/></svg>Guest invites</button>
       </div>
     </div>
     <div class="monitors">
@@ -37,16 +40,35 @@
       </section>
     </div>
     <section class="panel block">
-      <header><h2>Sources</h2><span id="source-count" class="section-meta"></span></header>
+      <header><div class="section-heading"><h2>Sources</h2><span id="source-count" class="section-meta"></span></div><button id="edit-slate" class="sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8 3 20l1.2-4z"/></svg>Edit slate</button></header>
       <div id="sources" class="sources"></div>
     </section>
     <section class="panel block">
-      <header><div class="audio-heading"><h2>Audio mixer</h2><span id="mixer-meta" class="section-meta">Independent of video cuts</span></div><div class="mixer-actions"><button id="clear-solo" hidden>Clear solo</button><button id="monitor" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg><span>Monitor audio</span></button></div></header>
+      <header><div class="section-heading"><h2>Audio mixer</h2><span id="mixer-meta" class="section-meta">Independent of video cuts</span></div><div class="mixer-actions"><button id="clear-solo" class="sm" hidden>Clear solo</button><button id="monitor" class="sm" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg><span>Monitor audio</span></button></div></header>
       <div class="console"><div id="mixer" class="mixer"></div><div class="strip master-strip" id="master-strip"><div class="strip-head"><strong>Master</strong><span>To recording</span></div><div class="strip-body"><div class="meter-scale" aria-hidden="true"><span style="--at:1">0</span><span style="--at:.9">6</span><span style="--at:.8">12</span><span style="--at:.6">24</span><span style="--at:.2">48</span></div><div class="meter" id="master-meter"><i></i><b></b><em class="clip"></em></div><input id="master-fader" class="fader" type="range" min="0" max="100" value="100" aria-label="Master volume"></div><output id="master-db" class="db">0.0 dB</output><div class="strip-buttons"><span class="strip-tag">Mix bus</span></div></div></div>
     </section>
   </main>
 </div>
-<dialog id="invite-dialog"><div class="dialog-title"><h2>Guest invites</h2><form method="dialog"><button aria-label="Close">✕</button></form></div><p id="share-note"></p><label for="guest-origin">Guest HTTPS URL <span>(set automatically with the tunnel)</span></label><input id="guest-origin" placeholder="https://your-guest-tunnel.example" type="url"><div id="invite-list"></div><p id="invite-notice" role="status"></p></dialog>
+<dialog id="invite-dialog">
+  <div class="dialog-title"><div><h2>Guest invites</h2><p id="share-note" class="dialog-desc"></p></div><form method="dialog"><button class="icon ghost" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form></div>
+  <div class="field"><label for="guest-origin">Guest HTTPS URL <span>(set automatically with the tunnel)</span></label><input id="guest-origin" placeholder="https://your-guest-tunnel.example" type="url"></div>
+  <div id="invite-list"></div>
+  <p id="invite-notice" role="status"></p>
+</dialog>
+<dialog id="slate-dialog" class="slate-dialog" aria-labelledby="slate-heading">
+  <div class="dialog-title"><div><h2 id="slate-heading">Break slate</h2><p class="dialog-desc">Changes show on Program as you type.</p></div><form method="dialog"><button class="icon ghost" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form></div>
+  <div class="slate-editor">
+    <div class="slate-preview"><canvas id="slate-preview" width="640" height="360" aria-label="Slate preview"></canvas><span id="slate-onair" class="badge live" hidden>On Program</span></div>
+    <div class="slate-form">
+      <div class="field"><label for="slate-title">Headline</label><input id="slate-title" maxlength="60" autocomplete="off"></div>
+      <div class="chips" id="slate-quick" role="group" aria-label="Quick headlines"></div>
+      <div class="field"><label for="slate-subtitle">Subtitle</label><input id="slate-subtitle" maxlength="100" autocomplete="off" placeholder="Optional"></div>
+      <div class="field"><span class="label">Countdown</span><div class="row"><input id="slate-minutes" type="number" min="1" max="180" inputmode="numeric" aria-label="Countdown minutes"><span class="unit">min</span><button id="slate-countdown" type="button">Start countdown</button></div></div>
+      <div class="field"><span class="label">Background</span><div class="swatches" id="slate-swatches" role="radiogroup" aria-label="Background"></div><div class="row"><label class="button file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>Upload image<input id="slate-image" type="file" accept="image/*"></label><button id="slate-clear-image" type="button" class="ghost" hidden>Remove image</button></div></div>
+    </div>
+  </div>
+  <div class="dialog-footer"><button id="slate-reset" type="button" class="ghost">Reset slate</button><button id="slate-take" type="button" class="primary">Take slate live</button></div>
+</dialog>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
