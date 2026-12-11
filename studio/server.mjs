@@ -4,11 +4,12 @@ import { readFile } from 'node:fs/promises'
 import { loadEnvFile } from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
+import { applyScoreOp, defaultScoreboard, restoreScoreboard } from './public/scoreboard.js'
 
 const staticTypes={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'}
-const common={'/styles.css':'styles.css','/livekit.js':'livekit.js','/signals.js':'signals.js'}
-const deskFiles={...common,'/':'index.html','/app.js':'app.js','/record.js':'record.js','/scenes.js':'scenes.js','/slate.js':'slate.js'}
-const guestFiles={...common,'/guest':'guest.html','/guest.js':'guest.js'}
+const common={'/styles.css':'styles.css','/livekit.js':'livekit.js','/signals.js':'signals.js','/scoreboard.js':'scoreboard.js','/score-ui.js':'score-ui.js'}
+const deskFiles={...common,'/':'index.html','/app.js':'app.js','/record.js':'record.js','/scenes.js':'scenes.js','/slate.js':'slate.js','/layouts.js':'layouts.js'}
+const guestFiles={...common,'/guest':'guest.html','/guest.js':'guest.js','/score':'score.html','/score.js':'score.js'}
 const roles={wide:['camera','microphone'],sideline:['camera','microphone'],interview:['camera','microphone'],commentary:['camera','microphone'],draft:['screen_share','screen_share_audio']}
 const labels={wide:'Wide Cam',sideline:'Sideline Cam',interview:'Interview Cam',commentary:'Commentary',draft:'Draft Board'}
 export function signToken({key,secret,role,room,now=Math.floor(Date.now()/1000)}){
@@ -19,7 +20,9 @@ export function signToken({key,secret,role,room,now=Math.floor(Date.now()/1000)}
   return unsigned+'.'+createHmac('sha256',secret).update(unsigned).digest('base64url')
 }
 export function createSession(){
-  return {room:'studio-'+randomBytes(12).toString('hex'),invites:Object.fromEntries(Object.keys(roles).map(role=>[role,randomBytes(24).toString('base64url')])),guestOrigin:''}
+  // The scorekeeper invite only opens the scoreboard. It never gets a LiveKit token.
+  const invites=Object.fromEntries([...Object.keys(roles),'scorekeeper'].map(role=>[role,randomBytes(24).toString('base64url')]))
+  return {room:'studio-'+randomBytes(12).toString('hex'),invites,guestOrigin:'',scoreboard:defaultScoreboard()}
 }
 export function makeStudio(env=process.env,session=createSession(),publicGuest=false){
   const staticFiles=publicGuest?guestFiles:{...deskFiles,...guestFiles}
@@ -37,19 +40,47 @@ export function makeStudio(env=process.env,session=createSession(),publicGuest=f
           reply(403,{error:'Cross-site request rejected.'});return
         }
         if(req.method==='GET'&&url.pathname==='/api/config'&&!publicGuest){reply(200,{configured,invites:session.invites,guestOrigin:session.guestOrigin});return}
-        if(req.method!=='POST'||url.pathname!=='/api/token'){reply(404,{error:'Not found.'});return}
-        if(!String(req.headers['content-type']).startsWith('application/json')){reply(415,{error:'Expected JSON.'});return}
-        let raw=''
-        for await(const chunk of req){raw+=chunk;if(raw.length>2048){reply(413,{error:'Request too large.'});return}}
-        let body;try{body=JSON.parse(raw)}catch{reply(400,{error:'Invalid JSON.'});return}
-        if(!body||typeof body!=='object'){reply(400,{error:'Invalid request.'});return}
-        const {role,invite}=body
-        if(role==='producer'&&publicGuest){reply(403,{error:'Guest links cannot access the producer desk.'});return}
-        if(role!=='producer'){
+        const validInvite=(role,invite)=>{
           const expected=Object.hasOwn(session.invites,role)?Buffer.from(session.invites[role]):null
           const candidate=typeof invite==='string'?Buffer.from(invite):null
-          if(!expected||!candidate||expected.length!==candidate.length||!timingSafeEqual(expected,candidate)){reply(403,{error:'This invite is invalid or Studio was restarted.'});return}
+          return !!expected&&!!candidate&&expected.length===candidate.length&&timingSafeEqual(expected,candidate)
         }
+        const badInvite=()=>reply(403,{error:'This invite is invalid or Studio was restarted.'})
+        const readJson=async()=>{
+          if(!String(req.headers['content-type']).startsWith('application/json')){reply(415,{error:'Expected JSON.'});return}
+          let raw=''
+          for await(const chunk of req){raw+=chunk;if(raw.length>4096){reply(413,{error:'Request too large.'});return}}
+          let body;try{body=JSON.parse(raw)}catch{reply(400,{error:'Invalid JSON.'});return}
+          if(!body||typeof body!=='object'){reply(400,{error:'Invalid request.'});return}
+          return body
+        }
+        if(url.pathname==='/api/score'){
+          // The desk is local only. Anyone reaching the public guest server needs the scorekeeper invite.
+          if(req.method==='GET'){
+            if(publicGuest&&!validInvite('scorekeeper',req.headers['x-studio-invite'])){badInvite();return}
+            reply(200,{state:session.scoreboard,now:Date.now()});return
+          }
+          if(req.method!=='POST'){reply(405,{error:'Method not allowed.'});return}
+          const body=await readJson()
+          if(!body)return
+          if(publicGuest&&!validInvite('scorekeeper',body.invite)){badInvite();return}
+          const now=Date.now()
+          if(body.op?.type==='restore'){
+            if(publicGuest){reply(403,{error:'Only the producer desk can restore the scoreboard.'});return}
+            if(session.scoreboard.rev!==0){reply(409,{error:'The scoreboard is already in use.',state:session.scoreboard,now});return}
+            session.scoreboard=restoreScoreboard(body.op.state,now)
+          }else{
+            try{session.scoreboard=applyScoreOp(session.scoreboard,body.op,now)}
+            catch(err){if(err.status===400){reply(400,{error:err.message});return}throw err}
+          }
+          reply(200,{state:session.scoreboard,now});return
+        }
+        if(req.method!=='POST'||url.pathname!=='/api/token'){reply(404,{error:'Not found.'});return}
+        const body=await readJson()
+        if(!body)return
+        const {role,invite}=body
+        if(role==='producer'&&publicGuest){reply(403,{error:'Guest links cannot access the producer desk.'});return}
+        if(role!=='producer'&&(!Object.hasOwn(roles,role)||!validInvite(role,invite))){badInvite();return}
         if(!configured){reply(503,{error:'LiveKit is not configured on the Studio computer.'});return}
         reply(200,{url:env.LIVEKIT_URL,token:signToken({key:env.LIVEKIT_API_KEY,secret:env.LIVEKIT_API_SECRET,role,room:session.room})});return
       }

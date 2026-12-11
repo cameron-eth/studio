@@ -3,6 +3,9 @@ import {sdk,joinCredentials} from './livekit.js'
 import {ProgramAudio,startRecording,recordingFormat,faderGain,formatDb} from './record.js'
 import {encodeTally} from './signals.js'
 import {backgrounds,quickTitles,defaultSlate,normalizeSlate,drawSlate} from './slate.js'
+import {normalizeLayouts,newLayoutId,pipBox,splitRegions,normalizeGraphics,onMicSources,drawNameTag,drawOnMic} from './layouts.js'
+import {drawScorebug,restoreScoreboard} from './scoreboard.js'
+import {mountScoreControls,serverOffset} from './score-ui.js'
 
 const $=id=>document.getElementById(id)
 const showIds=Object.keys(shows), sourceIds=['wide','sideline','draft','interview','commentary']
@@ -13,6 +16,7 @@ const store={
   set(key,value){try{localStorage.setItem(key,value);return true}catch{return false}},
   remove(key){try{localStorage.removeItem(key)}catch{}},
 }
+const layoutKey='studio-layouts-v1', graphicsKey='studio-graphics-v1', scoreKey='studio-score-v1'
 const presetKey='studio-preset-v2', formatKey='studio-format-v1', mixKey='studio-mix-v1', slateKey='studio-slate-v1', slateImageKey=id=>'studio-slate-image-v1-'+id
 let mode=store.get(presetKey)
 if(!showIds.includes(mode))mode='turkey'
@@ -31,6 +35,10 @@ const transformKey='studio-transforms-v1'
 const transforms={}
 try{const saved=JSON.parse(store.get(transformKey)||'{}');for(const id of sourceIds)transforms[id]=normalizeTransform(saved?.[id])}catch{for(const id of sourceIds)transforms[id]={...defaultTransform}}
 let popout=null
+const readJson=key=>{try{const value=JSON.parse(store.get(key)||'null');return value&&typeof value==='object'?value:{}}catch{return {}}}
+const layoutsByShow=readJson(layoutKey), graphicsByShow=readJson(graphicsKey)
+let layouts=[], graphics=normalizeGraphics(null,sourceIds), layoutDraft=null
+const score={state:null,offset:0}
 let slates={}
 try{const saved=JSON.parse(store.get(slateKey)||'{}');if(saved&&typeof saved==='object')slates=saved}catch{}
 let slate=defaultSlate(), slateImage=null
@@ -39,8 +47,12 @@ const videos=new Map(), audios=new Map(), audioSinks=new Map(), cards=new Map(),
 let room, connection='offline', audio, config, recorder, startedAt=null, saving=false, monitor=false, selectedOrigin=''
 let written=0, saveName='', sentTally='', tallyRetryAt=0, announce=false, wakeLock=null
 const say=message=>$('notice').textContent=message
-const label=id=>id==='split'?'Picture in picture':sources[id].name
-const composition=id=>id==='split'?show.split:[id]
+const isLayout=id=>typeof id==='string'&&id.startsWith('layout:')
+const layoutFor=id=>isLayout(id)?layouts.find(layout=>'layout:'+layout.id===id):null
+const layoutName=layout=>sources[layout.a].name+(layout.type==='split'?' | ':' + ')+sources[layout.b].name
+const label=id=>{const layout=layoutFor(id);return layout?layoutName(layout):isLayout(id)?'Layout':sources[id].name}
+const composition=id=>{const layout=layoutFor(id);return layout?[layout.a,layout.b]:[id]}
+const cardIds=()=>[...show.sources.filter(id=>id!=='break'),...layouts.map(layout=>'layout:'+layout.id),'break']
 const guestIds=id=>composition(id).filter(source=>sourceIds.includes(source))
 const canRecord=()=>typeof window.showSaveFilePicker==='function'&&typeof window.MediaRecorder==='function'&&!!recordingFormat(window.MediaRecorder)
 const saveMix=()=>store.set(mixKey,JSON.stringify({mix,master}))
@@ -48,6 +60,7 @@ const megabytes=bytes=>(bytes/1_000_000).toFixed(bytes<10_000_000?1:0)+' MB'
 
 function sourceStatus(id){
   if(id==='break')return 'Slate'
+  if(isLayout(id)){const parts=composition(id);const ready=parts.filter(part=>videos.has(part)).length;return ready===parts.length?'Layout ready':'Layout · '+ready+' of '+parts.length+' video'}
   const participant=participants.get(id)
   if(!participant)return 'Not connected'
   if(['poor','lost'].includes(participant.connectionQuality))return 'Weak signal'
@@ -68,10 +81,10 @@ function refresh(){
     $('mirror').setAttribute('aria-pressed',String(t.mirror))
     $('fill').setAttribute('aria-pressed',String(t.fill));$('fill').textContent=t.fill?'Fill':'Fit'
   }
-  $('layout').setAttribute('aria-pressed',String(preview==='split'))
+  $('edit-layout').hidden=!layoutFor(preview)
   $('take').disabled=program===preview
   $('preset').disabled=$('format').disabled=!!recorder||saving
-  const sourceCount=show.sources.filter(id=>participants.has(id)).length
+  const sourceCount=show.sources.filter(id=>id!=='break'&&participants.has(id)).length
   $('source-count').textContent=sourceCount+' of '+(show.sources.length-1)+' connected'
   $('output-label').textContent=recorder?'Recording · '+megabytes(written)+' · '+saveName:'Recording output'
   document.querySelector('.program').classList.toggle('recording',!!recorder)
@@ -88,7 +101,7 @@ function refresh(){
     card.tally.hidden=!included
     const status=sourceStatus(id)
     card.status.textContent=status
-    card.status.classList.toggle('ready',videos.has(id)||audios.has(id))
+    card.status.classList.toggle('ready',videos.has(id)||audios.has(id)||card.status.textContent==='Layout ready')
     card.status.classList.toggle('warn',status==='Weak signal')
   }
   for(const [id,ch] of channels){
@@ -126,7 +139,7 @@ function publishTally(){
   })
 }
 // Orientation tools act on the camera cued in Preview.
-function orientTarget(){return preview!=='split'&&sourceIds.includes(preview)?preview:null}
+function orientTarget(){return sourceIds.includes(preview)?preview:null}
 function orient(change){
   const id=orientTarget()
   if(!id)return
@@ -155,11 +168,11 @@ function meterMarkup(){return '<div class="meter"><i></i><b></b><em class="clip"
 function buildSources(){
   cards.clear();channels.clear();solo.clear();$('sources').replaceChildren();$('mixer').replaceChildren()
   for(const id of [...meters.keys()])if(id!=='master')meters.delete(id)
-  show.sources.forEach((id,i)=>{
-    const node=document.createElement('button');node.className='source';node.type='button'
+  cardIds().forEach((id,i)=>{
+    const node=document.createElement('button');node.className='source'+(isLayout(id)?' layout-card':'');node.type='button'
     node.title='Click to cue in Preview. Double-click to take live.'
     node.innerHTML='<canvas width="400" height="225" aria-hidden="true"></canvas><span class="number"></span><span class="tally" hidden>PROGRAM</span><span class="source-name"><strong></strong><span class="source-status"></span></span>'
-    node.querySelector('.number').textContent=i+1
+    node.querySelector('.number').textContent=i<9?i+1:''
     node.querySelector('strong').textContent=label(id)
     node.onclick=()=>setPreview(id)
     node.ondblclick=()=>{setPreview(id);take()}
@@ -203,33 +216,81 @@ function paintMeter(meter,reading,now){
   const text=!audios.has(meter.id)?'No audio':audio?.context.state!=='running'?'Signal available':now-meter.signalAt<1500?'Live signal':'Silent'
   if(text!==meter.text){meter.text=text;meter.status.textContent=text;meter.status.dataset.state=text==='Live signal'?'live':text==='Silent'?'silent':''}
 }
-function drawSource(ctx,id,x,y,w,h){
+function sourceAspect(id){
+  const video=videos.get(id)?.element
+  if(!(video?.videoWidth>0))return null
+  return transforms[id]?.rotate%180?video.videoHeight/video.videoWidth:video.videoWidth/video.videoHeight
+}
+function drawSource(ctx,id,x,y,w,h,{fill,radius=0}={}){
+  ctx.save();ctx.beginPath();if(radius&&ctx.roundRect)ctx.roundRect(x,y,w,h,radius);else ctx.rect(x,y,w,h);ctx.clip()
   ctx.fillStyle='#09090b';ctx.fillRect(x,y,w,h)
+  try{drawSourceInside(ctx,id,x,y,w,h,fill)}finally{ctx.restore()}
+}
+function drawSourceInside(ctx,id,x,y,w,h,fill){
   const video=videos.get(id)?.element
   if(video?.readyState>=2&&video.videoWidth>0){
-    const t=transforms[id]||defaultTransform, {width:vw,height:vh}=placeVideo(video.videoWidth,video.videoHeight,w,h,t)
-    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
+    const t={...(transforms[id]||defaultTransform),...(fill===undefined?{}:{fill})}, {width:vw,height:vh}=placeVideo(video.videoWidth,video.videoHeight,w,h,t)
+    ctx.save()
     ctx.translate(x+w/2,y+h/2);if(t.rotate)ctx.rotate(t.rotate*Math.PI/180);if(t.mirror)ctx.scale(-1,1)
     ctx.drawImage(video,-vw/2,-vh/2,vw,vh);ctx.restore();return
   }
   if(id==='break'){drawSlate(ctx,slate,slateImage,x,y,w,h);return}
   ctx.textAlign='center';ctx.textBaseline='middle'
-  ctx.fillStyle='#a1a1aa';ctx.font='600 '+Math.round(w*.037)+'px Geist,system-ui'
+  const unit=Math.min(w,h*1.78)
+  ctx.fillStyle='#a1a1aa';ctx.font='600 '+Math.round(unit*.037)+'px Geist,system-ui'
   ctx.fillText(label(id),x+w/2,y+h*.46,w*.92)
-  ctx.fillStyle='#71717a';ctx.font='500 '+Math.round(w*.024)+'px Geist,system-ui'
+  ctx.fillStyle='#71717a';ctx.font='500 '+Math.round(unit*.024)+'px Geist,system-ui'
   ctx.fillText(participants.has(id)?'Waiting for video':'No feed connected',x+w/2,y+h*.61,w*.92)
 }
-function draw(canvas,id){
-  const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas
-  const [main,inset]=composition(id)
-  drawSource(ctx,main,0,0,w,h)
-  if(inset){const iw=w*.28,ih=iw*9/16,x=w-iw-w*.027,y=h-ih-h*.046
-    ctx.strokeStyle='#fafafa';ctx.lineWidth=3;ctx.strokeRect(x-2,y-2,iw+4,ih+4);drawSource(ctx,inset,x,y,iw,ih)
-  }
+const shotFor=id=>layoutFor(id)||{type:'single',id:isLayout(id)?'break':id}
+function nameTag(ctx,id,x,y,w,h){
+  const tag=graphics.tags[id]
+  if(tag?.on)drawNameTag(ctx,tag.text.trim()||sources[id].name,x,y,w,h)
 }
+// Draws a shot (a source, a layout, or the slate) plus graphics: name tags, score bug and on-mic tags.
+function drawShot(canvas,shot,{overlays=true}={}){
+  const ctx=canvas.getContext('2d'),{width:W,height:H}=canvas
+  let visible,box=null
+  if(shot.type==='split'){
+    ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)
+    const regions=splitRegions(W,H)
+    ;[shot.a,shot.b].forEach((id,i)=>{const r=regions[i];drawSource(ctx,id,r.x,r.y,r.w,r.h,{fill:shot.fill});nameTag(ctx,id,r.x,r.y,r.w,r.h)})
+    visible=[shot.a,shot.b]
+  }else if(shot.type==='pip'){
+    drawSource(ctx,shot.a,0,0,W,H);nameTag(ctx,shot.a,0,0,W,H)
+    box=pipBox(W,H,sourceAspect(shot.b)||W/H,shot.corner,shot.size);const radius=Math.min(W,H)*.012
+    ctx.save();ctx.shadowColor='#000a';ctx.shadowBlur=Math.min(W,H)*.03
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(box.x,box.y,box.w,box.h,radius);else ctx.rect(box.x,box.y,box.w,box.h)
+    ctx.fillStyle='#09090b';ctx.fill();ctx.restore()
+    drawSource(ctx,shot.b,box.x,box.y,box.w,box.h,{radius})
+    ctx.save();ctx.strokeStyle='#ffffff40';ctx.lineWidth=Math.max(1,Math.min(W,H)*.0025)
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(box.x,box.y,box.w,box.h,radius);else ctx.rect(box.x,box.y,box.w,box.h);ctx.stroke();ctx.restore()
+    visible=[shot.a,shot.b]
+  }else{
+    drawSource(ctx,shot.id,0,0,W,H)
+    if(shot.id==='break')return
+    nameTag(ctx,shot.id,0,0,W,H)
+    visible=[shot.id]
+  }
+  if(!overlays)return
+  // Keep the score bug clear of a picture-in-picture box: try the usual spot, then the other
+  // top corner, then just below the box.
+  const now=Date.now()+score.offset
+  let bugPlace={}
+  if(box){
+    const hits=r=>r&&r.x<box.x+box.w&&r.x+r.w>box.x&&r.y<box.y+box.h&&r.y+r.h>box.y
+    const tries=[{},...(H>W?[]:[{align:'left'},{align:'right'}]),{align:H>W?'center':box.x<W/2?'left':'right',top:box.y+box.h+Math.min(W,H)*.03}]
+    bugPlace=tries.find(t=>!hits(drawScorebug(ctx,score.state,now,W,H,{...t,measureOnly:true})))||tries.at(-1)
+  }
+  const bug=drawScorebug(ctx,score.state,now,W,H,bugPlace)
+  const names=onMicSources({optedIn:graphics.onMic,mixIds:show.mix,mix,audible:new Set(audios.keys()),visible,master}).map(id=>graphics.tags[id]?.text.trim()||sources[id].name)
+  drawOnMic(ctx,names,W,H,[bug,box])
+}
+function draw(canvas,id,options){drawShot(canvas,shotFor(id),options)}
 function frame(now){
   draw($('program'),program);draw($('preview'),preview)
-  for(const [id,card] of cards)draw(card.canvas,id)
+  for(const [id,card] of cards)draw(card.canvas,id,{overlays:false})
+  if($('layout-dialog').open&&layoutDraft)drawShot($('layout-preview'),layoutDraft)
   if($('slate-dialog').open){const canvas=$('slate-preview');drawSlate(canvas.getContext('2d'),slate,slateImage,0,0,canvas.width,canvas.height)}
   const levels=audio?.levels()
   for(const [id,meter] of meters)paintMeter(meter,levels?.get(id),now)
@@ -343,6 +404,14 @@ function inviteList(){
     copy.onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$('invite-notice').textContent=label(id)+' link copied.'}catch{$('invite-notice').textContent='Copy the address from the open link.'}}
     row.className='invite-row';row.append(name,copy,open);$('invite-list').append(row)
   }
+  if(config.invites.scorekeeper){
+    const row=document.createElement('div'), name=document.createElement('strong'), copy=document.createElement('button'), open=document.createElement('a')
+    const url=new URL('/score',origin);url.search=new URLSearchParams({invite:config.invites.scorekeeper})
+    name.textContent='Scorekeeper';copy.textContent='Copy link'
+    open.textContent='Open';open.href=url.href;open.target='_blank';open.rel='noopener noreferrer'
+    copy.onclick=async()=>{try{await navigator.clipboard.writeText(url.href);$('invite-notice').textContent='Scorekeeper link copied. It can only change the scoreboard.'}catch{$('invite-notice').textContent='Copy the address from the open link.'}}
+    row.className='invite-row scorekeeper-row';row.append(name,copy,open);$('invite-list').append(row)
+  }
 }
 function applyOutputFormat(){
   const {width,height}=outputFormats[format]
@@ -354,7 +423,8 @@ function applyOutputFormat(){
     canvas.width=width;canvas.height=height
     draw(canvas,id==='program'?program:preview)
   }
-  $('slate-preview').width=Math.round(width/2);$('slate-preview').height=Math.round(height/2)
+  for(const id of ['slate-preview','layout-preview']){$(id).width=Math.round(width/2);$(id).height=Math.round(height/2)}
+  refreshLayoutEditor()
 }
 $('format').onchange=event=>{
   if(recorder||saving||!Object.hasOwn(outputFormats,event.target.value))return
@@ -363,10 +433,12 @@ $('format').onchange=event=>{
   applyOutputFormat();publishTally()
 }
 $('preset').value=mode
-$('preset').onchange=event=>{mode=event.target.value;show=shows[mode];store.set(presetKey,mode);program='break';preview=show.sources[0];loadSlate();buildSources()}
+$('preset').onchange=event=>{mode=event.target.value;show=shows[mode];store.set(presetKey,mode);program='break';preview=show.sources[0];loadSlate();loadLayouts();buildSources()}
 $('connect').onclick=connect
 $('record').onclick=record
-$('layout').onclick=()=>setPreview('split')
+$('new-layout').onclick=()=>openLayoutEditor(null)
+$('edit-layout').onclick=()=>openLayoutEditor(layoutFor(preview))
+$('edit-graphics').onclick=openGraphics
 $('take').onclick=take
 $('rotate').onclick=()=>orient(t=>({rotate:(t.rotate+90)%360}))
 $('mirror').onclick=()=>orient(t=>({mirror:!t.mirror}))
@@ -389,13 +461,13 @@ $('invites').onclick=async()=>{
 $('guest-origin').oninput=event=>{selectedOrigin=event.target.value;inviteList()}
 // Browsers keep audio suspended until the first gesture; start the meters on it.
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{prepareAudio().catch(()=>{})},{once:true,capture:true})
-// Space always takes and 1–4 always cue, even when a button has focus. Otherwise Space would press the
+// Space always takes and 1–9 always cue, even when a button has focus. Otherwise Space would press the
 // focused button, and right after clicking Record that would stop the recording. Enter still presses buttons.
-const shortcutsOff=event=>$('invite-dialog').open||$('slate-dialog').open||event.altKey||event.metaKey||event.ctrlKey||!!event.target.closest('input:not([type=range]),select,textarea,[contenteditable]')
+const shortcutsOff=event=>[...document.querySelectorAll('dialog')].some(dialog=>dialog.open)||event.altKey||event.metaKey||event.ctrlKey||!!event.target.closest('input:not([type=range]),select,textarea,[contenteditable]')
 document.addEventListener('keydown',event=>{
   if(shortcutsOff(event))return
   if(event.code==='Space'){event.preventDefault();if(!event.repeat)take();return}
-  if(!event.repeat&&/^Digit[1-4]$/.test(event.code))setPreview(show.sources[Number(event.code.slice(-1))-1])
+  if(!event.repeat&&/^Digit[1-9]$/.test(event.code)){const id=cardIds()[Number(event.code.slice(-1))-1];if(id)setPreview(id)}
 })
 document.addEventListener('keyup',event=>{if(event.code==='Space'&&!shortcutsOff(event))event.preventDefault()})
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&recorder)holdWake(true)})
@@ -493,4 +565,118 @@ $('slate-reset').onclick=()=>{slate=defaultSlate(show.name);slateImage=null;stor
 $('slate-take').onclick=()=>{setPreview('break');take()}
 $('edit-slate').onclick=()=>{fillSlateForm();$('slate-dialog').showModal();$('slate-title').focus();$('slate-title').select()}
 
-applyOutputFormat();loadSlate();buildSources();requestAnimationFrame(frame);connect()
+// Layouts: picture in picture and side by side, saved per event.
+function loadLayouts(){
+  const saved=normalizeLayouts(layoutsByShow[mode],show.sources.filter(id=>id!=='break'))
+  layouts=saved??[{id:'defaultpip',type:'pip',a:show.split[0],b:show.split[1],corner:'br',size:'m',fill:true}]
+  graphics=normalizeGraphics(graphicsByShow[mode],sourceIds)
+  for(const id of [program,preview])if(isLayout(id)&&!layoutFor(id)){if(id===program)program='break';else preview=show.sources[0]}
+}
+function saveLayouts(){layoutsByShow[mode]=layouts;store.set(layoutKey,JSON.stringify(layoutsByShow))}
+function openLayoutEditor(existing){
+  const options=show.sources.filter(id=>id!=='break')
+  for(const select of [$('layout-a'),$('layout-b')])select.replaceChildren(...options.map(id=>new Option(sources[id].name,id)))
+  const cued=sourceIds.includes(preview)?preview:options[0]
+  layoutDraft=existing?{...existing}:{id:newLayoutId(),type:'pip',a:cued,b:options.find(id=>id!==cued&&id==='commentary')||options.find(id=>id!==cued),corner:'br',size:'m',fill:true}
+  layoutDraft.editing=!!existing
+  $('layout-heading').textContent=existing?'Edit layout':'New layout'
+  $('layout-delete').hidden=!existing
+  refreshLayoutEditor()
+  $('layout-dialog').showModal()
+}
+function refreshLayoutEditor(){
+  const draft=layoutDraft
+  if(!draft)return
+  const tall=format==='portrait'
+  $('layout-a').value=draft.a;$('layout-b').value=draft.b
+  for(const button of $('layout-type').children)button.setAttribute('aria-checked',String(button.dataset.type===draft.type))
+  for(const button of $('layout-corner').children)button.setAttribute('aria-checked',String(button.dataset.corner===draft.corner))
+  for(const button of $('layout-size').children)button.setAttribute('aria-checked',String(button.dataset.size===draft.size))
+  $('layout-fill').setAttribute('aria-checked',String(draft.fill))
+  for(const el of document.querySelectorAll('#layout-dialog .pip-only'))el.hidden=draft.type!=='pip'
+  for(const el of document.querySelectorAll('#layout-dialog .split-only'))el.hidden=draft.type!=='split'
+  $('layout-a-label').textContent=draft.type==='pip'?'Main':tall?'Top':'Left'
+  $('layout-b-label').textContent=draft.type==='pip'?'In the box':tall?'Bottom':'Right'
+  $('layout-split-hint').textContent=tall?'In 9:16 the two sources stack top and bottom.':'In 16:9 the two sources sit side by side. In 9:16 they stack.'
+  $('layout-save').disabled=draft.a===draft.b
+  $('layout-save').textContent=draft.a===draft.b?'Pick two different sources':'Save layout'
+}
+const editDraft=change=>{Object.assign(layoutDraft,change);refreshLayoutEditor()}
+$('layout-a').onchange=event=>editDraft({a:event.target.value})
+$('layout-b').onchange=event=>editDraft({b:event.target.value})
+$('layout-type').onclick=event=>{const type=event.target.closest('[data-type]')?.dataset.type;if(type)editDraft({type})}
+$('layout-corner').onclick=event=>{const corner=event.target.closest('[data-corner]')?.dataset.corner;if(corner)editDraft({corner})}
+$('layout-size').onclick=event=>{const size=event.target.closest('[data-size]')?.dataset.size;if(size)editDraft({size})}
+$('layout-fill').onclick=()=>editDraft({fill:!layoutDraft.fill})
+$('layout-cancel').onclick=()=>$('layout-dialog').close()
+$('layout-dialog').addEventListener('close',()=>{layoutDraft=null})
+$('layout-save').onclick=()=>{
+  const {editing,...draft}=layoutDraft
+  const [layout]=normalizeLayouts([draft],show.sources.filter(id=>id!=='break'))||[]
+  if(!layout)return
+  const index=layouts.findIndex(item=>item.id===layout.id)
+  if(index>=0)layouts[index]=layout;else if(layouts.length<12)layouts.push(layout);else{say('You can save up to 12 layouts per event.');return}
+  saveLayouts();$('layout-dialog').close();buildSources();setPreview('layout:'+layout.id)
+  say(label('layout:'+layout.id)+' is cued in Preview. Press Space to take it live.')
+}
+$('layout-delete').onclick=()=>{
+  const id='layout:'+layoutDraft.id
+  if(program===id){say('Cut away from this layout before deleting it.');return}
+  layouts=layouts.filter(layout=>'layout:'+layout.id!==id);saveLayouts()
+  if(preview===id)preview=show.sources[0]
+  $('layout-dialog').close();buildSources()
+}
+// Name tags and on-mic tags, saved per event.
+function saveGraphics(){graphicsByShow[mode]=graphics;store.set(graphicsKey,JSON.stringify(graphicsByShow))}
+function openGraphics(){
+  const list=$('graphics-list');list.replaceChildren()
+  const head=document.createElement('div');head.className='graphics-row graphics-head'
+  head.innerHTML='<span>Source</span><span>Name on tag</span><span>Name tag</span><span>On mic</span>';list.append(head)
+  for(const id of show.sources.filter(id=>id!=='break')){
+    const row=document.createElement('div');row.className='graphics-row'
+    row.innerHTML='<strong></strong><input maxlength="60" autocomplete="off"><button type="button" role="switch" class="switch tag-switch"></button><button type="button" role="switch" class="switch mic-switch"></button>'
+    const [name,input,tagSwitch,micSwitch]=row.children
+    name.textContent=sources[id].name
+    input.value=graphics.tags[id].text;input.placeholder=sources[id].name;input.setAttribute('aria-label','Name on '+sources[id].name+' tag')
+    tagSwitch.setAttribute('aria-label','Show name tag on '+sources[id].name);micSwitch.setAttribute('aria-label','Show on-mic tag for '+sources[id].name+' when off screen')
+    const sync=()=>{tagSwitch.setAttribute('aria-checked',String(graphics.tags[id].on));micSwitch.setAttribute('aria-checked',String(graphics.onMic.includes(id)))}
+    input.oninput=()=>{graphics.tags[id].text=input.value;saveGraphics()}
+    tagSwitch.onclick=()=>{graphics.tags[id].on=!graphics.tags[id].on;saveGraphics();sync()}
+    micSwitch.onclick=()=>{graphics.onMic=graphics.onMic.includes(id)?graphics.onMic.filter(x=>x!==id):[...graphics.onMic,id];saveGraphics();sync()}
+    if(!show.mix.includes(id)){micSwitch.disabled=true;micSwitch.title='Not in this event\'s audio mix'}
+    sync();list.append(row)
+  }
+  $('graphics-dialog').showModal()
+}
+// Scoreboard: Studio's server holds the state; the desk polls it and sends changes.
+async function scoreCall(method,body){
+  const sentAt=Date.now()
+  const response=await fetch('/api/score',{method,cache:'no-store',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)})
+  const data=await response.json().catch(()=>({}))
+  if(data.state)acceptScore(data.state,serverOffset(sentAt,Date.now(),data.now))
+  if(!response.ok)throw new Error(data.error||'Studio could not update the scoreboard.')
+  return data.state
+}
+function acceptScore(state,offset){
+  const changed=state.rev!==score.state?.rev
+  score.state=state;score.offset=offset
+  if(changed){scoreUi.update(state,offset);if(state.rev>0)store.set(scoreKey,JSON.stringify(state))}
+}
+let scoreRestored=false, scoreFailures=0
+async function pollScore(){
+  try{
+    const state=await scoreCall('GET')
+    // After a Studio restart the server starts fresh; bring back the last score this desk saw (clock stopped).
+    if(!scoreRestored){
+      scoreRestored=true
+      const saved=readJson(scoreKey)
+      if(state.rev===0&&saved.rev>0){await scoreCall('POST',{op:{type:'restore',state:saved}}).catch(()=>{});$('score-meta').textContent='Restored the last score after Studio restarted. The clock is stopped.'}
+    }
+    if(scoreFailures)$('score-meta').textContent='Scoreboard reconnected.'
+    scoreFailures=0
+  }catch{scoreFailures++;if(scoreFailures>2)$('score-meta').textContent='Cannot reach the Studio server. Retrying…'}
+  setTimeout(pollScore,scoreFailures?2000:500)
+}
+const scoreUi=mountScoreControls($('score-controls'),{send:op=>scoreCall('POST',{op}),onError:err=>say(err.message)})
+
+applyOutputFormat();loadSlate();loadLayouts();buildSources();requestAnimationFrame(frame);connect();pollScore()

@@ -34,14 +34,18 @@
         <div class="monitor-footer"><span class="program-note"><span class="program-indicator" aria-hidden="true"></span><span id="output-label">Recording output</span></span><span id="program-resolution" class="monitor-resolution">1280 × 720</span></div>
       </section>
       <section class="panel preview">
-        <header><h2>Preview</h2><div class="monitor-tools"><span id="preview-name" class="shot-name"></span><div id="source-tools" class="source-tools" role="group" aria-label="Camera orientation"><button id="rotate" class="sm" title="Rotate this camera 90°"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8m0-5v5h-5"/></svg><span id="rotate-label">0°</span></button><button id="mirror" class="sm icon" title="Mirror this camera" aria-label="Mirror camera" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M8 7l-5 5 5 5V7zm8 0 5 5-5 5V7z"/></svg></button><button id="fill" class="sm" title="Fill crops the camera to fill the frame. Fit shows the whole image." aria-pressed="false">Fit</button></div></div></header>
+        <header><h2>Preview</h2><div class="monitor-tools"><span id="preview-name" class="shot-name"></span><div id="source-tools" class="source-tools" role="group" aria-label="Camera orientation"><button id="rotate" class="sm" title="Rotate this camera 90°"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8m0-5v5h-5"/></svg><span id="rotate-label">0°</span></button><button id="mirror" class="sm icon" title="Mirror this camera" aria-label="Mirror camera" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M8 7l-5 5 5 5V7zm8 0 5 5-5 5V7z"/></svg></button><button id="fill" class="sm" title="Fill crops the camera to fill the frame. Fit shows the whole image." aria-pressed="false">Fit</button></div><button id="edit-layout" class="sm" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8 3 20l1.2-4z"/></svg>Edit layout</button></div></header>
         <div class="monitor-stage"><canvas id="preview" width="1280" height="720" aria-label="Preview output"></canvas></div>
-        <div class="take monitor-footer"><span class="keys" aria-hidden="true"><kbd>1</kbd>–<kbd>4</kbd> cue <kbd>Space</kbd> take</span><button id="layout">Picture in picture</button><button id="take" class="primary">Take live <span aria-hidden="true">→</span></button></div>
+        <div class="take monitor-footer"><span class="keys" aria-hidden="true"><kbd>1</kbd>–<kbd>9</kbd> cue <kbd>Space</kbd> take</span><button id="new-layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="12" y="12" width="6" height="5" rx="1"/></svg>New layout</button><button id="take" class="primary">Take live <span aria-hidden="true">→</span></button></div>
       </section>
     </div>
     <section class="panel block">
-      <header><div class="section-heading"><h2>Sources</h2><span id="source-count" class="section-meta"></span></div><button id="edit-slate" class="sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8 3 20l1.2-4z"/></svg>Edit slate</button></header>
+      <header><div class="section-heading"><h2>Sources</h2><span id="source-count" class="section-meta"></span></div><div class="mixer-actions"><button id="edit-graphics" class="sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="14" width="14" height="6" rx="1.5"/><path d="M6 17h6M20 4v6m-3-3h6"/></svg>Name tags</button><button id="edit-slate" class="sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8 3 20l1.2-4z"/></svg>Edit slate</button></div></header>
       <div id="sources" class="sources"></div>
+    </section>
+    <section class="panel block" id="scoreboard-panel">
+      <header><div class="section-heading"><h2>Scoreboard</h2><span id="score-meta" class="section-meta">A scorekeeper can update this from their own link in Guest invites</span></div></header>
+      <div id="score-controls"></div>
     </section>
     <section class="panel block">
       <header><div class="section-heading"><h2>Audio mixer</h2><span id="mixer-meta" class="section-meta">Independent of video cuts</span></div><div class="mixer-actions"><button id="clear-solo" class="sm" hidden>Clear solo</button><button id="monitor" class="sm" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg><span>Monitor audio</span></button></div></header>
@@ -68,6 +72,25 @@
     </div>
   </div>
   <div class="dialog-footer"><button id="slate-reset" type="button" class="ghost">Reset slate</button><button id="slate-take" type="button" class="primary">Take slate live</button></div>
+</dialog>
+<dialog id="layout-dialog" class="slate-dialog" aria-labelledby="layout-heading">
+  <div class="dialog-title"><div><h2 id="layout-heading">New layout</h2><p class="dialog-desc">Layouts appear as source cards. Cue and take them like a camera.</p></div><form method="dialog"><button class="icon ghost" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form></div>
+  <div class="slate-editor">
+    <div class="slate-preview"><canvas id="layout-preview" width="640" height="360" aria-label="Layout preview"></canvas></div>
+    <div class="slate-form">
+      <div class="field"><span class="label">Type</span><div class="tabs" id="layout-type" role="radiogroup" aria-label="Layout type"><button type="button" role="radio" data-type="pip">Picture in picture</button><button type="button" role="radio" data-type="split">Side by side</button></div></div>
+      <div class="field"><label for="layout-a" id="layout-a-label">Main</label><select id="layout-a"></select></div>
+      <div class="field"><label for="layout-b" id="layout-b-label">In the box</label><select id="layout-b"></select></div>
+      <div class="field pip-only"><span class="label">Corner</span><div class="corners" id="layout-corner" role="radiogroup" aria-label="Corner"><button type="button" role="radio" data-corner="tl" aria-label="Top left"></button><button type="button" role="radio" data-corner="tr" aria-label="Top right"></button><button type="button" role="radio" data-corner="bl" aria-label="Bottom left"></button><button type="button" role="radio" data-corner="br" aria-label="Bottom right"></button></div></div>
+      <div class="field pip-only"><span class="label">Size</span><div class="tabs" id="layout-size" role="radiogroup" aria-label="Box size"><button type="button" role="radio" data-size="s">Small</button><button type="button" role="radio" data-size="m">Medium</button><button type="button" role="radio" data-size="l">Large</button></div></div>
+      <div class="field split-only"><div class="switch-row"><button type="button" role="switch" id="layout-fill" class="switch" aria-checked="true" aria-labelledby="layout-fill-label"></button><span id="layout-fill-label">Crop each side to fill its half</span></div><p class="hint" id="layout-split-hint"></p></div>
+    </div>
+  </div>
+  <div class="dialog-footer"><button id="layout-delete" type="button" class="ghost danger">Delete layout</button><span class="spacer"></span><button id="layout-cancel" type="button">Cancel</button><button id="layout-save" type="button" class="primary">Save layout</button></div>
+</dialog>
+<dialog id="graphics-dialog" aria-labelledby="graphics-heading">
+  <div class="dialog-title"><div><h2 id="graphics-heading">Name tags</h2><p class="dialog-desc">A name tag sits along the bottom of a source's shot. An on-mic tag shows in the corner while someone is in the mix but not on screen.</p></div><form method="dialog"><button class="icon ghost" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form></div>
+  <div id="graphics-list" class="graphics-list"></div>
 </dialog>
 <script type="module" src="/app.js"></script>
 </body>
