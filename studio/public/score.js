@@ -1,8 +1,9 @@
 import {mountScoreControls,serverOffset} from './score-ui.js'
 const $=id=>document.getElementById(id), invite=new URLSearchParams(location.search).get('invite')||''
 let offset=0, rev=-1, failures=0
-const status=message=>{$('keeper-status').textContent=message}
-const ready='Changes go straight to the stream when Score or Clock is switched on.'
+let statusTimer
+const status=(message,clearAfter=0)=>{clearTimeout(statusTimer);$('keeper-status').textContent=message;if(clearAfter)statusTimer=setTimeout(()=>status(''),clearAfter)}
+const ready=''
 function sync(state,ok){
   if(ok&&$('sync').dataset.state==='bad')status(ready)
   $('sync').textContent=ok?'Synced':'Offline'
@@ -20,7 +21,7 @@ async function call(method,body){
 }
 const controls=mountScoreControls($('controls'),{
   send:op=>call('POST',{op}),
-  onError:err=>{status(err.message);if(err.status===403)stop()}
+  onError:err=>{if(err.status===403)stop();status(err.message,err.status===403?0:5000)}
 })
 let timer
 function stop(){clearTimeout(timer);sync(null,false)}
