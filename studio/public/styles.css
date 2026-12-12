@@ -372,6 +372,7 @@ button.source.layout-card .number{background:var(--primary);color:var(--primary-
 .sb-pad-name::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--team,#3b82f6)}
 .sb-points{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sb .sb-points button{height:64px;padding:0;font:700 22px var(--mono);color:#fff;background:color-mix(in srgb,var(--team,#3b82f6) 24%,#09090b);border-color:color-mix(in srgb,var(--team,#3b82f6) 60%,transparent)}
+.sb .sb-points button.sb-big{grid-column:1/-1;font-size:28px}
 .sb .sb-points button:hover{background:color-mix(in srgb,var(--team,#3b82f6) 34%,#09090b)}
 .sb .sb-points button:active,.sb-start:active{transform:scale(.97)}
 .sb-pad-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}

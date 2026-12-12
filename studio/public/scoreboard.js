@@ -3,7 +3,6 @@
 
 export const teams=['home','away']
 export const periodChoices=['1st','2nd','3rd','4th','Half','OT','Final']
-export const scoreSteps=[-1,1,2,3,6]
 const maxClock=10*3600_000
 
 export function defaultScoreboard(){

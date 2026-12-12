@@ -3,7 +3,8 @@
 // and the one-time setup (names, colors, clock length) tucked into a collapsible section.
 import {teams,periodChoices,clockValue,formatClock} from './scoreboard.js'
 
-const points=[1,2,3,6]
+// A touchdown with the extra point is +7; +1 and +2 cover the rest.
+const points=[7,1,2]
 const undoWindow=20_000
 
 const boardTeam=team=>`
@@ -15,7 +16,7 @@ const boardTeam=team=>`
 const pad=team=>`
   <div class="sb-pad" data-team="${team}" style="grid-area:${team}">
     <div class="sb-pad-name"></div>
-    <div class="sb-points">${points.map(n=>`<button type="button" data-delta="${n}" aria-label="Add ${n}">+${n}</button>`).join('')}</div>
+    <div class="sb-points">${points.map(n=>`<button type="button" data-delta="${n}" class="${n===7?'sb-big':''}" aria-label="Add ${n}">+${n}</button>`).join('')}</div>
     <div class="sb-pad-foot">
       <button type="button" class="sb-ball" aria-pressed="false">Has ball</button>
       <button type="button" class="sb-minus" data-delta="-1" aria-label="Take away 1">−1</button>
